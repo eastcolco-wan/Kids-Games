@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snap &amp; Spell - AI Photo Spelling Game</title>
+  <!-- TensorFlow.js and COCO-SSD for on-device object detection -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 10px;
+      background-color: #f0f4f8;
+    }
+    .game-wrapper {
+      font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+      background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+      border-radius: 25px;
+      padding: 18px;
+      max-width: 780px;
+      margin: 10px auto;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.18);
+      border: 5px solid #ffffff;
+      user-select: none;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255,255,255,0.9);
+      padding: 10px 18px;
+      border-radius: 15px;
+      margin-bottom: 12px;
+      font-size: 18px;
+      font-weight: bold;
+      color: #333;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .camera-controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .cam-btn {
+      background: linear-gradient(135deg, #6c5ce7, #a29bfe);
+      color: white;
+      border: none;
+      border-radius: 50px;
+      padding: 12px 22px;
+      font-size: 17px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px #4834d4;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      touch-action: manipulation;
+    }
+    .cam-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px #4834d4;
+    }
+    .instruction-banner {
+      background: #ff9f43;
+      color: white;
+      padding: 10px 15px;
+      border-radius: 12px;
+      font-size: 17px;
+      font-weight: bold;
+      margin-bottom: 12px;
+      box-shadow: 0 3px #e67e22;
+    }
+    .photo-stage {
+      position: relative;
+      width: 100%;
+      border-radius: 15px;
+      overflow: hidden;
+      border: 4px solid #fff;
+      box-sizing: border-box;
+      box-shadow: 0 6px 15px rgba(0,0,0,0.2);
+      background: #2f3640;
+    }
+    .photo-stage img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .hotspot {
+      position: absolute;
+      border: 3px dashed rgba(255, 255, 255, 0.85);
+      background: rgba(255, 230, 0, 0.15);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+    .hotspot:hover {
+      background: rgba(255, 230, 0, 0.35);
+      border: 3px solid #ffeaa7;
+    }
+    .hotspot.active {
+      border: 4px solid #ffdd59;
+      background: rgba(255, 221, 89, 0.35);
+      box-shadow: 0 0 15px #ffdd59;
+      animation: pulse 1.2s infinite;
+    }
+    .hotspot.solved {
+      border: 3px solid #2ed573;
+      background: rgba(46, 213, 115, 0.35);
+    }
+    .hotspot.solved::after {
+      content: '⭐';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 22px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+      100% { transform: scale(1); }
+    }
+    .spelling-panel {
+      margin-top: 15px;
+      background: rgba(255, 255, 255, 0.94);
+      padding: 18px;
+      border-radius: 20px;
+      display: none;
+    }
+    .hint-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 15px;
+      flex-wrap: wrap;
+    }
+    .hint-label {
+      font-size: 20px;
+      font-weight: bold;
+      color: #2f3640;
+    }
+    .hear-btn {
+      background: #ff6b6b;
+      color: white;
+      border: none;
+      border-radius: 50px;
+      padding: 8px 18px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px #ee5253;
+      touch-action: manipulation;
+    }
+    .slots-container {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .slot {
+      width: 44px;
+      height: 48px;
+      background: #fff;
+      border: 3px dashed #7f8fa6;
+      border-radius: 10px;
+      font-size: 26px;
+      font-weight: bold;
+      color: #2f3640;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .slot.filled {
+      border: 3px solid #00a8ff;
+      background: #eef9ff;
+    }
+    .letters-container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .letter-tile {
+      width: 46px;
+      height: 46px;
+      background: #00a8ff;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 22px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 4px #0097e6;
+      touch-action: manipulation;
+    }
+    .letter-tile:disabled {
+      background: #dcdde1;
+      color: #a4b0be;
+      box-shadow: none;
+    }
+    .feedback {
+      font-size: 22px;
+      font-weight: bold;
+      min-height: 30px;
+      margin-top: 8px;
+    }
+    .clear-btn {
+      background: #a4b0be;
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 5px;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrapper" id="gameWrapper">
+    <div class="top-bar">
+      <span>📸 Snap &amp; Spell</span>
+      <span>⭐ Found: <span id="score">0</span> / <span id="total">0</span></span>
+    </div>
+
+    <div class="camera-controls">
+      <!-- Opens phone camera directly -->
+      <label class="cam-btn">
+        📷 Take Photo (Camera)
+        <input type="file" accept="image/*" capture="environment" onchange="handleNewPhoto(event)" style="display:none;">
+      </label>
+      <!-- Opens photo gallery -->
+      <label class="cam-btn" style="background: linear-gradient(135deg, #00b894, #55efc4); box-shadow: 0 4px #00896f;">
+        🖼️ Choose Photo
+        <input type="file" accept="image/*" onchange="handleNewPhoto(event)" style="display:none;">
+      </label>
+    </div>
+
+    <div class="instruction-banner" id="bannerText">
+      👆 Tap any glowing box or snap a new photo!
+    </div>
+
+    <div class="photo-stage" id="photoStage">
+      <img id="sceneImage" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iNDUwIiB2aWV3Qm94PSIwIDAgODAwIDQ1MCI+CjxyZWN0IHdpZHRoPSI4MDAiIGhlaWdodD0iNDUwIiBmaWxsPSIjMmYzNjQwIi8+Cjx0ZXh0IHg9IjQwMCIgeT0iMjEwIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSIzMiIgZm9udC13ZWlnaHQ9ImJvbGQiIGZpbGw9IiNmZmRkNTkiIHRleHQtYW5jaG9yPSJtaWRkbGUiPvCfk7ggVGFwICJUYWtlIFBob3RvIiBhYm92ZSE8L3RleHQ+Cjx0ZXh0IHg9IjQwMCIgeT0iMjU1IiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiIgZm9udC1zaXplPSIyMCIgZmlsbD0iI2ZmZmZmZiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+U25hcCB5b3VyIHJvb20gb3IgdG95cyB0byBtYWtlIGEgc3BlbGxpbmcgZ2FtZTwvdGV4dD4KPC9zdmc+" alt="Game Scene">
+    </div>
+
+    <div class="spelling-panel" id="spellingPanel">
+      <div class="hint-row">
+        <span class="hint-label" id="hintDisplay">Hint goes here</span>
+        <button class="hear-btn" onclick="speakCurrentWord()">🔊 Hear Word Again</button>
+      </div>
+      <div class="slots-container" id="slotsContainer"></div>
+      <div class="letters-container" id="lettersContainer"></div>
+      <div class="feedback" id="feedback"></div>
+      <button class="clear-btn" onclick="resetCurrentWord()">🔄 Clear Letters</button>
+    </div>
+  </div>
+
+  <script>
+    const defaultRestaurantHotspots = [
+      { id: 0, word: 'SIGN', hint: '🪧 Blue poster on the far left', top: 43, left: 2, width: 6, height: 34 },
+      { id: 1, word: 'CHAIR', hint: '🪑 Brown chairs stacked on the left', top: 66, left: 7, width: 8, height: 31 },
+      { id: 2, word: 'JUG', hint: '🫗 Blue water jug on the counter', top: 48, left: 14, width: 4, height: 9 },
+      { id: 3, word: 'MENU', hint: '📋 Lit-up food pictures up high', top: 14, left: 12, width: 39, height: 23 },
+      { id: 4, word: 'MAN', hint: '👨 Worker in yellow and black shirt', top: 48, left: 18, width: 9, height: 48 },
+      { id: 5, word: 'RACK', hint: '🗄️ Metal frame hanging over the counter', top: 36, left: 20, width: 20, height: 15 },
+      { id: 6, word: 'BOTTLE', hint: '🧴 Red and yellow sauce bottles', top: 53, left: 34, width: 5, height: 9 },
+      { id: 7, word: 'COUNTER', hint: '🏪 Long stone ordering desk', top: 61, left: 12, width: 30, height: 32 },
+      { id: 8, word: 'FLOOR', hint: '🏁 Black and white checkered ground', top: 88, left: 15, width: 27, height: 12 },
+      { id: 9, word: 'CLOCK', hint: '🕒 Round thing that tells time on the back wall', top: 41, left: 55, width: 3, height: 6 },
+      { id: 10, word: 'FAN', hint: '🌀 Spinning above, near the ceiling', top: 24, left: 71, width: 9, height: 9 },
+      { id: 11, word: 'GLASS', hint: '🪟 Clear food display case', top: 45, left: 41, width: 35, height: 26 },
+      { id: 12, word: 'STOOL', hint: '🪑 Tall stack of brown seats in front', top: 48, left: 41, width: 20, height: 52 },
+      { id: 13, word: 'CART', hint: '🛒 Shiny metal trolley stand', top: 67, left: 61, width: 17, height: 33 },
+      { id: 14, word: 'STEAMER', hint: '♨️ Stacked metal pots on the right', top: 43, left: 93, width: 7, height: 18 }
+    ];
+
+    // Kid-friendly emoji dictionary for detected objects
+    const emojiMap = {
+      PERSON: '🧑', BICYCLE: '🚲', CAR: '🚗', MOTORCYCLE: '🏍️', AIRPLANE: '✈️',
+      BUS: '🚌', TRAIN: '🚆', TRUCK: '🚚', BOAT: '⛵', BENCH: '🪑',
+      BIRD: '🐦', CAT: '🐱', DOG: '🐶', HORSE: '🐴', SHEEP: '🐑',
+      COW: '🐄', ELEPHANT: '🐘', BEAR: '🐻', ZEBRA: '🦓', GIRAFFE: '🦒',
+      BACKPACK: '🎒', UMBRELLA: '☂️', HANDBAG: '👜', TIE: '👔', SUITCASE: '🧳',
+      FRISBEE: '🥏', SKIS: '🎿', SNOWBOARD: '🏂', BALL: '⚽', KITE: '🪁',
+      BAT: '🏏', GLOVE: '🧤', SKATEBOARD: '🛹', SURFBOARD: '🏄', RACKET: '🎾',
+      BOTTLE: '🧴', GLASS: '🍷', CUP: '🥤', FORK: '🍴', KNIFE: '🔪',
+      SPOON: '🥄', BOWL: '🥣', BANANA: '🍌', APPLE: '🍎', SANDWICH: '🥪',
+      ORANGE: '🍊', BROCCOLI: '🥦', CARROT: '🥕', HOTDOG: '🌭', PIZZA: '🍕',
+      DONUT: '🍩', CAKE: '🎂', CHAIR: '🪑', COUCH: '🛋️', PLANT: '🪴',
+      BED: '🛏️', TABLE: '🍽️', TOILET: '🚽', TV: '📺', LAPTOP: '💻',
+      MOUSE: '🖱️', REMOTE: '📱', KEYBOARD: '⌨️', PHONE: '📱', MICROWAVE: '♨️',
+      OVEN: '🍳', TOASTER: '🍞', SINK: '🚰', FRIDGE: '🧊', BOOK: '📘',
+      CLOCK: '🕒', VASE: '🏺', SCISSORS: '✂️', TEDDY: '🧸', TOOTHBRUSH: '🪥'
+    };
+
+    let hotspotsData = false ? defaultRestaurantHotspots : [];
+    let activeItem = null;
+    let currentGuess = [];
+    let scrambledLetters = [];
+    let solvedIds = new Set();
+    let audioCtx = null;
+    let modelPromise = null;
+    let scanNumber = 0;
+    let checking = false;
+
+    // Load the AI model once, and try again next time if it fails
+    function getModel() {
+      if (!modelPromise) {
+        modelPromise = cocoSsd.load().catch(err => {
+          modelPromise = null;
+          throw err;
+        });
+      }
+      return modelPromise;
+    }
+
+    function setBanner(text) {
+      document.getElementById('bannerText').innerText = text;
+    }
+
+    function simplifyLabel(rawClass) {
+      // Convert multi-word labels into single kid-friendly spelling words
+      const cleanMap = {
+        'cell phone': 'PHONE',
+        'sports ball': 'BALL',
+        'potted plant': 'PLANT',
+        'dining table': 'TABLE',
+        'wine glass': 'GLASS',
+        'teddy bear': 'TEDDY',
+        'hot dog': 'HOTDOG',
+        'refrigerator': 'FRIDGE',
+        'baseball bat': 'BAT',
+        'baseball glove': 'GLOVE',
+        'tennis racket': 'RACKET',
+        'traffic light': 'LIGHT',
+        'fire hydrant': 'HYDRANT',
+        'stop sign': 'SIGN',
+        'parking meter': 'METER',
+        'hair drier': 'DRYER'
+      };
+      const lower = rawClass.toLowerCase();
+      if (cleanMap[lower]) return cleanMap[lower];
+      return lower.replace(/[^a-z]/g, '').toUpperCase();
+    }
+
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleNewPhoto(event) {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      initAudio();
+      const thisScan = ++scanNumber;
+
+      // Clear the previous round
+      hotspotsData = [];
+      activeItem = null;
+      solvedIds = new Set();
+      document.getElementById('score').innerText = 0;
+      document.getElementById('spellingPanel').style.display = 'none';
+      initHotspots();
+      setBanner('🤖 AI is scanning your photo for objects... Please wait!');
+
+      try {
+        const img = await loadImage(file);
+        if (thisScan !== scanNumber) return;
+
+        // Shrink large phone photos so detection is quicker
+        const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        document.getElementById('sceneImage').src = canvas.toDataURL('image/jpeg', 0.9);
+
+        const model = await getModel();
+        const predictions = await model.detect(canvas, 20, 0.4);
+        if (thisScan !== scanNumber) return;
+
+        // Keep one box per word (results are sorted by confidence)
+        const usedWords = new Set();
+        predictions.forEach(p => {
+          const word = simplifyLabel(p.class);
+          if (usedWords.has(word)) return;
+          usedWords.add(word);
+          const [x, y, w, h] = p.bbox;
+          const left = Math.max(0, x / canvas.width * 100);
+          const top = Math.max(0, y / canvas.height * 100);
+          hotspotsData.push({
+            id: hotspotsData.length,
+            word: word,
+            hint: (emojiMap[word] || '🔎') + ' What is in this box?',
+            left: left,
+            top: top,
+            width: Math.min(100 - left, w / canvas.width * 100),
+            height: Math.min(100 - top, h / canvas.height * 100)
+          });
+        });
+
+        initHotspots();
+        if (hotspotsData.length > 0) {
+          setBanner('🎯 Found ' + hotspotsData.length + ' word(s)! Tap a box to spell it.');
+        } else {
+          setBanner('🤔 No objects found. Try a brighter, closer photo.');
+        }
+      } catch (err) {
+        console.log(err);
+        if (thisScan === scanNumber) {
+          setBanner('⚠️ Could not scan that photo. Check your internet, or try a JPG or PNG.');
+        }
+      }
+    }
+
+    function initAudio() {
+      const AudioClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioClass) return;
+      if (!audioCtx) audioCtx = new AudioClass();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, type, duration) {
+      initAudio();
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function speakCurrentWord() {
+      if (!activeItem) return;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(activeItem.word.toLowerCase());
+        msg.lang = 'en-US';
+        msg.rate = 0.85;
+        window.speechSynthesis.speak(msg);
+      }
+    }
+
+    function shuffle(array) {
+      const arr = array.slice();
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function initHotspots() {
+      const stage = document.getElementById('photoStage');
+      document.querySelectorAll('.hotspot').forEach(el => el.remove());
+      document.getElementById('total').innerText = hotspotsData.length;
+      // Draw big boxes first so small boxes stay on top and can be tapped
+      const bySize = hotspotsData.slice().sort((a, b) => b.width * b.height - a.width * a.height);
+      bySize.forEach(item => {
+        const box = document.createElement('div');
+        box.className = 'hotspot';
+        box.id = 'hotspot-' + item.id;
+        box.style.top = item.top + '%';
+        box.style.left = item.left + '%';
+        box.style.width = item.width + '%';
+        box.style.height = item.height + '%';
+        box.onclick = () => selectHotspot(item.id);
+        stage.appendChild(box);
+      });
+    }
+
+    function selectHotspot(id) {
+      if (solvedIds.has(id) || checking) return;
+      initAudio();
+      document.querySelectorAll('.hotspot').forEach(el => el.classList.remove('active'));
+      const box = document.getElementById('hotspot-' + id);
+      if (box) box.classList.add('active');
+
+      activeItem = hotspotsData.find(h => h.id === id);
+      setBanner('Spell the item you tapped! 👇');
+      document.getElementById('hintDisplay').innerText = activeItem.hint;
+      document.getElementById('spellingPanel').style.display = 'block';
+      document.getElementById('feedback').innerText = '';
+
+      currentGuess = Array(activeItem.word.length).fill(null);
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const letters = activeItem.word.split('');
+      while (letters.length < activeItem.word.length + 2) {
+        const r = alphabet[Math.floor(Math.random() * 26)];
+        if (!letters.includes(r)) letters.push(r);
+      }
+      scrambledLetters = shuffle(letters).map((char, index) => ({ char: char, id: index, used: false }));
+      renderSpellingBoard();
+      setTimeout(speakCurrentWord, 200);
+    }
+
+    function renderSpellingBoard() {
+      const slotsDiv = document.getElementById('slotsContainer');
+      slotsDiv.innerHTML = '';
+      currentGuess.forEach((item, index) => {
+        const slot = document.createElement('div');
+        slot.className = 'slot' + (item ? ' filled' : '');
+        slot.innerText = item ? item.char : '';
+        slot.onclick = () => removeLetter(index);
+        slotsDiv.appendChild(slot);
+      });
+
+      const lettersDiv = document.getElementById('lettersContainer');
+      lettersDiv.innerHTML = '';
+      scrambledLetters.forEach(tile => {
+        const btn = document.createElement('button');
+        btn.className = 'letter-tile';
+        btn.innerText = tile.char;
+        btn.disabled = tile.used;
+        btn.onclick = () => selectLetter(tile.id);
+        lettersDiv.appendChild(btn);
+      });
+    }
+
+    function selectLetter(tileId) {
+      if (checking) return;
+      const emptyIdx = currentGuess.indexOf(null);
+      if (emptyIdx === -1) return;
+      const tile = scrambledLetters.find(t => t.id === tileId);
+      if (!tile || tile.used) return;
+      playTone(440, 'sine', 0.08);
+      tile.used = true;
+      currentGuess[emptyIdx] = tile;
+      renderSpellingBoard();
+      if (!currentGuess.includes(null)) {
+        checkSpellingAnswer();
+      }
+    }
+
+    function removeLetter(index) {
+      if (checking || !currentGuess[index]) return;
+      currentGuess[index].used = false;
+      currentGuess[index] = null;
+      document.getElementById('feedback').innerText = '';
+      renderSpellingBoard();
+    }
+
+    function resetCurrentWord() {
+      if (checking) return;
+      scrambledLetters.forEach(t => t.used = false);
+      currentGuess.fill(null);
+      document.getElementById('feedback').innerText = '';
+      renderSpellingBoard();
+    }
+
+    function checkSpellingAnswer() {
+      const guessWord = currentGuess.map(t => t.char).join('');
+      const feedback = document.getElementById('feedback');
+      const thisScan = scanNumber;
+      checking = true;
+
+      if (guessWord === activeItem.word) {
+        solvedIds.add(activeItem.id);
+        document.getElementById('score').innerText = solvedIds.size;
+        feedback.style.color = '#2ed573';
+        feedback.innerText = '🎉 Correct! Wonderful spelling!';
+        const box = document.getElementById('hotspot-' + activeItem.id);
+        if (box) {
+          box.classList.remove('active');
+          box.classList.add('solved');
+        }
+        playTone(523, 'triangle', 0.15);
+        setTimeout(() => playTone(659, 'triangle', 0.15), 150);
+        setTimeout(() => playTone(784, 'triangle', 0.3), 300);
+        setTimeout(() => {
+          checking = false;
+          if (thisScan !== scanNumber) return;
+          document.getElementById('spellingPanel').style.display = 'none';
+          setBanner('🔍 Keep going! Tap another box!');
+          if (solvedIds.size === hotspotsData.length) {
+            celebrateVictory();
+          }
+        }, 1800);
+      } else {
+        feedback.style.color = '#ff4757';
+        feedback.innerText = '❌ Oops! Try checking the letters again!';
+        playTone(180, 'sawtooth', 0.35);
+        setTimeout(() => {
+          checking = false;
+          if (thisScan === scanNumber) resetCurrentWord();
+        }, 1200);
+      }
+    }
+
+    function celebrateVictory() {
+      setBanner(`🏆 Super I-Spy Master! You spelled all ${hotspotsData.length} words! Tap "Take Photo" to play again!`);
+      playTone(523, 'triangle', 0.15);
+      setTimeout(() => playTone(659, 'triangle', 0.15), 150);
+      setTimeout(() => playTone(784, 'triangle', 0.15), 300);
+      setTimeout(() => playTone(1046, 'triangle', 0.4), 450);
+    }
+
+    // Start the game
+    initHotspots();
+    if (typeof cocoSsd !== 'undefined') {
+      getModel().catch(err => console.log('AI model will retry on photo upload:', err));
+    }
+  </script>
+</body>
+</html>
