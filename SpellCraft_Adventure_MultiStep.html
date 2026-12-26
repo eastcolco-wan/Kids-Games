@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SpellCraft Adventure — Multi-Step Crafting</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#1a1a2e;font-family:'Courier New',monospace;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #game-wrap{position:relative;width:100%;max-width:960px;aspect-ratio:16/10;background:#5c94fc;border:6px solid #222;border-radius:14px;overflow:hidden;box-shadow:0 12px 40px #000a}
+  canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+  #hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:8px 14px;color:#fff;font-weight:bold;font-size:clamp(12px,2.5vw,20px);text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5}
+  .hud-box{background:#000a;padding:4px 12px;border-radius:8px;border:2px solid #ffd700;display:flex;align-items:center;gap:8px}
+  #recipe-bar{position:absolute;top:52px;left:50%;transform:translateX(-50%);display:flex;gap:8px;background:#000b;padding:6px 12px;border-radius:12px;border:2px solid #ffd700;z-index:4;pointer-events:none}
+  .recipe-item{font-size:clamp(18px,4vw,28px);padding:4px 8px;border-radius:8px;background:#fff2;opacity:.35;filter:grayscale(1);transition:all .3s}
+  .recipe-item.done{opacity:1;filter:none;background:#27ae6088;box-shadow:0 0 12px #2ecc71}
+  .recipe-item.current{opacity:1;filter:none;background:#f1c40f88;box-shadow:0 0 16px #f1c40f;animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+  #spell-modal{position:absolute;inset:0;background:#000c;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;z-index:10;backdrop-filter:blur(3px)}
+  #spell-modal.show{display:flex;animation:pop .25s ease}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .spell-card{background:#fff8e7;border:4px solid #c0392b;border-radius:16px;padding:16px 20px;max-width:620px;width:100%;text-align:center;box-shadow:0 8px 0 #7f1d1d}
+  .step-badge{display:inline-block;background:#e67e22;color:#fff;padding:3px 12px;border-radius:20px;font-size:clamp(11px,2vw,14px);font-weight:bold;margin-bottom:8px}
+  .spell-emoji{font-size:clamp(40px,10vw,72px);line-height:1;margin-bottom:4px}
+  .spell-hint{font-size:clamp(13px,2.5vw,18px);color:#2c3e50;font-weight:bold;margin-bottom:12px}
+  .slots{display:flex;justify-content:center;gap:6px;margin:10px 0;flex-wrap:wrap}
+  .slot{width:clamp(30px,7vw,48px);height:clamp(36px,8vw,54px);background:#fff;border:3px dashed #7f8fa6;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,5vw,28px);font-weight:bold;color:#2c3e50}
+  .slot.filled{border-style:solid;border-color:#2980b9;background:#d6eaf8}
+  .slot.wrong{border-color:#e74c3c;background:#fadbd8;animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .tiles{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .tile{width:clamp(34px,8vw,50px);height:clamp(34px,8vw,50px);border:0;border-radius:10px;background:#f1c40f;color:#2c3e50;font-size:clamp(18px,5vw,26px);font-weight:bold;box-shadow:0 4px 0 #b7950b;cursor:pointer;font-family:inherit}
+  .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #b7950b}
+  .tile:disabled{background:#bdc3c7;box-shadow:0 4px 0 #7f8c8d;color:#7f8c8d;cursor:default}
+  .spell-actions{display:flex;justify-content:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+  .btn{border:0;border-radius:10px;padding:9px 16px;font-weight:bold;font-family:inherit;font-size:clamp(12px,2.5vw,16px);cursor:pointer;box-shadow:0 4px 0 #0006}
+  .btn-orange{background:#e67e22;color:#fff;box-shadow:0 4px 0 #a04000}
+  .btn-blue{background:#2980b9;color:#fff;box-shadow:0 4px 0 #1a5276}
+  .btn-green{background:#27ae60;color:#fff;box-shadow:0 4px 0 #145a32}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0006}
+  .feedback{min-height:24px;font-weight:bold;font-size:clamp(14px,3vw,20px);margin-top:6px}
+  #touch-ctrls{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;z-index:6}
+  .tgroup{display:flex;gap:10px;pointer-events:auto}
+  .tbtn{width:64px;height:64px;border-radius:50%;border:3px solid #fff8;background:#0007;color:#fff;font-size:28px;font-weight:bold;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(2px)}
+  .tbtn:active{background:#ffd70088;transform:scale(.92)}
+  @media(min-width:850px){#touch-ctrls{display:none}}
+  .screen{position:absolute;inset:0;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:20px;z-index:20}
+  .screen h1{font-size:clamp(26px,6vw,54px);margin:0 0 8px;color:#ffd700;text-shadow:3px 3px 0 #c0392b}
+  .screen p{font-size:clamp(13px,2.5vw,18px);max-width:560px;line-height:1.5;margin:4px 0 14px}
+  .big-btn{font-size:clamp(16px,3.5vw,22px);padding:12px 28px;border-radius:12px;border:0;background:#27ae60;color:#fff;font-weight:bold;font-family:inherit;cursor:pointer;box-shadow:0 6px 0 #145a32}
+  .big-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #145a32}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="cv" width="960" height="600"></canvas>
+  <div id="hud">
+    <div class="hud-box">🏰 Level <span id="lvl-num">1</span>/8</div>
+    <div class="hud-box">⭐ <span id="stars">0</span></div>
+    <div class="hud-box">❤️ <span id="lives">3</span></div>
+  </div>
+  <div id="recipe-bar"></div>
+
+  <div id="touch-ctrls">
+    <div class="tgroup">
+      <button class="tbtn" id="btn-left">◀</button>
+      <button class="tbtn" id="btn-right">▶</button>
+    </div>
+    <div class="tgroup">
+      <button class="tbtn" id="btn-jump">⤒</button>
+    </div>
+  </div>
+
+  <div id="spell-modal">
+    <div class="spell-card">
+      <div class="step-badge" id="step-badge">STEP 1 of 3</div>
+      <div class="spell-emoji" id="spell-emoji">🪵</div>
+      <div class="spell-hint" id="spell-hint">Spell the material!</div>
+      <div class="slots" id="slots"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="spell-actions">
+        <button class="btn btn-blue" id="btn-hear">🔊 Hear Hint</button>
+        <button class="btn btn-orange" id="btn-clear">🔄 Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="start-screen">
+    <h1>🍄 SpellCraft Adventure</h1>
+    <p>Giant obstacles block your path! <b>Spell the materials and tools</b> needed to build the item, then <b>spell the item itself</b> to summon it. Run, spell, and save the kingdom!</p>
+    <button class="big-btn" id="btn-start">▶ START ADVENTURE</button>
+  </div>
+
+  <div class="screen hidden" id="win-screen">
+    <h1>🏆 You Saved the Kingdom!</h1>
+    <p id="win-stats"></p>
+    <button class="big-btn" id="btn-again">🔁 PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const W = cv.width, H = cv.height;
+const GROUND_Y = H - 90;
+
+const state = {
+  running: false,
+  level: 0,
+  lives: 3,
+  stars: 0,
+  cameraX: 0,
+  keys: { left: false, right: false, jump: false },
+  particles: [],
+  floaters: [],
+  time: 0
+};
+
+const hero = {
+  x: 80, y: GROUND_Y - 60, w: 40, h: 60,
+  vx: 0, vy: 0, onGround: true, facing: 1,
+  animT: 0, invuln: 0
+};
+
+// ============================================================
+// LEVELS WITH MULTI-STEP CRAFTING RECIPES
+// ============================================================
+const LEVELS = [
+  {
+    name: "Grassland Bridge", theme: "grass", length: 1800, obstacleX: 620,
+    final: { word: "BRIDGE", emoji: "🌉", hint: "Now build the bridge!" },
+    recipe: [
+      { word: "WOOD",   emoji: "🪵", hint: "Material: from trees!" },
+      { word: "NAIL",   emoji: "🔩", hint: "Tool: small metal spike!" },
+      { word: "HAMMER", emoji: "🔨", hint: "Tool: to hit nails!" }
+    ],
+    intro: "A wide river blocks the path!"
+  },
+  {
+    name: "Tall Cliff Ladder", theme: "grass", length: 1800, obstacleX: 640,
+    final: { word: "LADDER", emoji: "🪜", hint: "Now build the ladder!" },
+    recipe: [
+      { word: "WOOD",  emoji: "🪵", hint: "Material: from trees!" },
+      { word: "ROPE",  emoji: "🪢", hint: "Material: twisted fibers!" },
+      { word: "NAIL",  emoji: "🔩", hint: "Tool: small metal spike!" }
+    ],
+    intro: "A tall cliff blocks the path!"
+  },
+  {
+    name: "Cave Torch", theme: "cave", length: 1900, obstacleX: 660,
+    final: { word: "TORCH", emoji: "🔥", hint: "Now build the torch!" },
+    recipe: [
+      { word: "STICK", emoji: "🪵", hint: "Material: a piece of wood!" },
+      { word: "CLOTH", emoji: "🧻", hint: "Material: fabric for the head!" },
+      { word: "FIRE",  emoji: "🔥", hint: "Element: to make it burn!" }
+    ],
+    intro: "A dark cave! You need light."
+  },
+  {
+    name: "Cave Chasm Rope", theme: "cave", length: 1900, obstacleX: 680,
+    final: { word: "ROPE", emoji: "🪢", hint: "Now make the rope!" },
+    recipe: [
+      { word: "FIBER", emoji: "🌾", hint: "Material: plant strands!" },
+      { word: "TWIST", emoji: "🌀", hint: "Action: turn it together!" },
+      { word: "KNOT",  emoji: "🪢", hint: "Action: tie it secure!" }
+    ],
+    intro: "A deep chasm ahead!"
+  },
+  {
+    name: "Sky Balloon", theme: "sky", length: 2000, obstacleX: 650,
+    final: { word: "BALLOON", emoji: "🎈", hint: "Now build the balloon!" },
+    recipe: [
+      { word: "RUBBER", emoji: "🧴", hint: "Material: stretchy stuff!" },
+      { word: "AIR",    emoji: "💨", hint: "Element: fill it up!" },
+      { word: "STRING", emoji: "🧵", hint: "Material: to hold it down!" }
+    ],
+    intro: "Too high to reach the cloud stairs!"
+  },
+  {
+    name: "Sky Wings", theme: "sky", length: 2000, obstacleX: 670,
+    final: { word: "WINGS", emoji: "🪽", hint: "Now make the wings!" },
+    recipe: [
+      { word: "FEATHER", emoji: "🪶", hint: "Material: from a bird!" },
+      { word: "WAX",     emoji: "🕯️", hint: "Material: sticky melter!" },
+      { word: "STRAP",   emoji: "🎗️", hint: "Material: to wear them!" }
+    ],
+    intro: "An island floats out of reach!"
+  },
+  {
+    name: "Castle Key", theme: "castle", length: 2100, obstacleX: 690,
+    final: { word: "KEY", emoji: "🗝️", hint: "Now forge the key!" },
+    recipe: [
+      { word: "IRON", emoji: "⛓️", hint: "Metal: strong grey!" },
+      { word: "MOLD", emoji: "🧱", hint: "Tool: shape the metal!" },
+      { word: "FILE", emoji: "🪚", hint: "Tool: smooth the edges!" }
+    ],
+    intro: "The castle gate is locked!"
+  },
+  {
+    name: "Boss Dragon", theme: "castle", length: 2100, obstacleX: 720,
+    final: { word: "SWORD", emoji: "⚔️", hint: "Now forge the sword!" },
+    recipe: [
+      { word: "STEEL",  emoji: "🔩", hint: "Metal: super strong!" },
+      { word: "FORGE",  emoji: "🏭", hint: "Place: hot fire workshop!" },
+      { word: "HAMMER", emoji: "🔨", hint: "Tool: to shape the blade!" }
+    ],
+    intro: "A giant Dragon blocks the way!"
+  }
+];
+
+let level = null;
+let solved = false;
+let summonAnim = 0;
+let recipeStep = 0; // 0..recipe.length-1 = materials, recipe.length = final build
+
+// ============================================================
+// AUDIO
+// ============================================================
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function beep(freq, dur, type='square', vol=0.08) {
+  initAudio();
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+function sfxJump() { beep(320,0.08,'square'); setTimeout(()=>beep(520,0.1,'square'),40); }
+function sfxClick() { beep(600,0.05,'square',0.05); }
+function sfxCorrect() { [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.12,'square'),i*90)); }
+function sfxWrong() { beep(200,0.15,'sawtooth'); setTimeout(()=>beep(150,0.2,'sawtooth'),120); }
+function sfxWin() { [523,659,784,1047,1319,1568].forEach((f,i)=>setTimeout(()=>beep(f,0.15,'square'),i*100)); }
+
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.2;
+  speechSynthesis.speak(u);
+}
+
+// ============================================================
+// INPUT
+// ============================================================
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') state.keys.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') state.keys.right = true;
+  if ((e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') && !e.repeat) {
+    state.keys.jump = true;
+    if (state.running) tryJump();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') state.keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') state.keys.right = false;
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === ' ') state.keys.jump = false;
+});
+
+const bindTouch = (id, on, off) => {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => { e.preventDefault(); on(); }, {passive:false});
+  el.addEventListener('touchend', e => { e.preventDefault(); off(); }, {passive:false});
+  el.addEventListener('mousedown', on);
+  el.addEventListener('mouseup', off);
+  el.addEventListener('mouseleave', off);
+};
+bindTouch('btn-left',  ()=>state.keys.left=true,  ()=>state.keys.left=false);
+bindTouch('btn-right', ()=>state.keys.right=true, ()=>state.keys.right=false);
+bindTouch('btn-jump',  ()=>{state.keys.jump=true; if(state.running) tryJump();}, ()=>state.keys.jump=false);
+
+function tryJump() {
+  if (hero.onGround) {
+    hero.vy = -13.5;
+    hero.onGround = false;
+    sfxJump();
+    spawnDust(hero.x + hero.w/2, hero.y + hero.h);
+  }
+}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+function spawnDust(x, y) {
+  for (let i = 0; i < 6; i++) {
+    state.particles.push({ x, y, vx:(Math.random()-0.5)*3, vy:-Math.random()*2,
+      life:30, maxLife:30, color:'#d2b48c', size:4+Math.random()*3 });
+  }
+}
+function spawnStars(x, y, n=14) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*Math.PI*2, sp = 2 + Math.random()*4;
+    state.particles.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 1,
+      life:50, maxLife:50, color:['#ffd700','#ff6b6b','#4ecdc4','#a29bfe'][i%4],
+      size:5+Math.random()*4, star:true });
+  }
+}
+function spawnFloater(x, y, text, color='#ffd700') {
+  state.floaters.push({ x, y, text, color, life:60, maxLife:60 });
+}
+
+// ============================================================
+// RECIPE BAR UI
+// ============================================================
+function updateRecipeBar() {
+  const bar = document.getElementById('recipe-bar');
+  bar.innerHTML = '';
+  if (!level) return;
+  // Materials first
+  level.recipe.forEach((r, i) => {
+    const d = document.createElement('div');
+    d.className = 'recipe-item' + (i < recipeStep ? ' done' : (i === recipeStep ? ' current' : ''));
+    d.textContent = r.emoji;
+    d.title = r.word;
+    bar.appendChild(d);
+  });
+  // Final build
+  const f = document.createElement('div');
+  const finalIdx = level.recipe.length;
+  f.className = 'recipe-item' + (finalIdx < recipeStep ? ' done' : (finalIdx === recipeStep ? ' current' : ''));
+  f.textContent = level.final.emoji;
+  f.title = level.final.word;
+  bar.appendChild(f);
+}
+
+// ============================================================
+// SPELLING UI
+// ============================================================
+let activeWord = '';
+let guess = [];
+let tiles = [];
+let spellBusy = false;
+
+function openSpellModal(word, emoji, hint, stepLabel) {
+  activeWord = word;
+  guess = Array(word.length).fill(null);
+  spellBusy = false;
+  document.getElementById('step-badge').textContent = stepLabel;
+  document.getElementById('spell-emoji').textContent = emoji;
+  document.getElementById('spell-hint').textContent = hint;
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('feedback').style.color = '#2c3e50';
+
+  const chars = word.split('');
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  while (chars.length < word.length + 2) chars.push(abc[Math.floor(Math.random()*26)]);
+  tiles = shuffle(chars).map((ch, i) => ({ char: ch, id: i, used: false }));
+
+  renderSpellUI();
+  document.getElementById('spell-modal').classList.add('show');
+  setTimeout(() => speak(hint.replace(/[^a-zA-Z ]/g,'')), 250);
+}
+
+function renderSpellUI() {
+  const slotsEl = document.getElementById('slots');
+  slotsEl.innerHTML = '';
+  guess.forEach((t, i) => {
+    const d = document.createElement('div');
+    d.className = 'slot' + (t ? ' filled' : '');
+    d.textContent = t ? t.char : '';
+    d.onclick = () => removeLetter(i);
+    slotsEl.appendChild(d);
+  });
+  const tilesEl = document.getElementById('tiles');
+  tilesEl.innerHTML = '';
+  tiles.forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'tile';
+    b.textContent = t.char;
+    b.disabled = t.used || spellBusy;
+    b.onclick = () => pickLetter(t.id);
+    tilesEl.appendChild(b);
+  });
+}
+
+function pickLetter(id) {
+  if (spellBusy) return;
+  const emptyIdx = guess.indexOf(null);
+  if (emptyIdx < 0) return;
+  const tile = tiles.find(t => t.id === id);
+  if (!tile || tile.used) return;
+  tile.used = true;
+  guess[emptyIdx] = tile;
+  sfxClick();
+  renderSpellUI();
+  if (!guess.includes(null)) checkSpell();
+}
+function removeLetter(i) {
+  if (spellBusy || !guess[i]) return;
+  guess[i].used = false; guess[i] = null;
+  document.getElementById('feedback').textContent = '';
+  renderSpellUI();
+}
+function clearSpell() {
+  if (spellBusy) return;
+  tiles.forEach(t => t.used = false);
+  guess.fill(null);
+  document.getElementById('feedback').textContent = '';
+  renderSpellUI();
+}
+function checkSpell() {
+  spellBusy = true;
+  const answer = guess.map(t => t.char).join('');
+  const fb = document.getElementById('feedback');
+  if (answer === activeWord) {
+    fb.style.color = '#27ae60';
+    fb.textContent = '🎉 Correct!';
+    sfxCorrect();
+    speak('Correct! ' + activeWord);
+    spawnStars(hero.x + hero.w/2, hero.y, 18);
+    setTimeout(() => {
+      document.getElementById('spell-modal').classList.remove('show');
+      spellBusy = false;
+      onSpellSuccess();
+    }, 1000);
+  } else {
+    fb.style.color = '#e74c3c';
+    fb.textContent = '❌ Oops! Try again!';
+    sfxWrong();
+    document.querySelectorAll('.slot').forEach(s => s.classList.add('wrong'));
+    setTimeout(() => { clearSpell(); spellBusy = false; }, 900);
+  }
+}
+function shuffle(a) {
+  a = a.slice();
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+// ============================================================
+// CRAFT PROGRESSION
+// ============================================================
+function onSpellSuccess() {
+  recipeStep++;
+  updateRecipeBar();
+  const totalSteps = level.recipe.length + 1; // +1 for final
+  if (recipeStep < totalSteps) {
+    // Next step is another material or the final
+    setTimeout(() => showCurrentStep(), 350);
+  } else {
+    // All done — build final!
+    triggerSummon();
+  }
+}
+
+function showCurrentStep() {
+  const totalSteps = level.recipe.length + 1;
+  if (recipeStep < level.recipe.length) {
+    const r = level.recipe[recipeStep];
+    openSpellModal(r.word, r.emoji, r.hint, `STEP ${recipeStep+1} of ${totalSteps} — MATERIAL`);
+  } else {
+    const f = level.final;
+    openSpellModal(f.word, f.emoji, f.hint, `STEP ${totalSteps} of ${totalSteps} — FINAL BUILD`);
+  }
+}
+
+function startCrafting() {
+  recipeStep = 0;
+  updateRecipeBar();
+  showCurrentStep();
+}
+
+function triggerSummon() {
+  solved = true;
+  summonAnim = 1;
+  const lv = level;
+  spawnStars(lv.obstacleX, GROUND_Y - 100, 30);
+  spawnFloater(lv.obstacleX, GROUND_Y - 160, '+' + lv.final.word + '!', '#ffd700');
+  state.stars += 1;
+  updateHUD();
+  beep(880, 0.15, 'triangle', 0.1);
+  setTimeout(() => beep(1175, 0.25, 'triangle', 0.1), 150);
+  speak('You built the ' + lv.final.word + '!');
+}
+
+function loadLevel(idx) {
+  state.level = idx;
+  level = LEVELS[idx];
+  solved = false;
+  summonAnim = 0;
+  recipeStep = 0;
+  hero.x = 80;
+  hero.y = GROUND_Y - hero.h;
+  hero.vx = 0; hero.vy = 0; hero.onGround = true;
+  state.cameraX = 0;
+  state.particles = [];
+  state.floaters = [];
+  updateHUD();
+  updateRecipeBar();
+  spawnFloater(hero.x + 40, hero.y - 30, level.name, '#fff');
+  setTimeout(() => speak(level.intro), 400);
+}
+
+function updateHUD() {
+  document.getElementById('lvl-num').textContent = state.level + 1;
+  document.getElementById('stars').textContent = state.stars;
+  document.getElementById('lives').textContent = state.lives;
+}
+
+// ============================================================
+// GAME LOOP
+// ============================================================
+let lastTime = 0;
+function loop(t) {
+  const dt = Math.min(32, t - lastTime) / 16.67;
+  lastTime = t;
+  state.time += dt;
+  if (state.running) {
+    updateHero(dt);
+    updateWorld(dt);
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+function updateHero(dt) {
+  const speed = 4.5;
+  if (state.keys.left)  { hero.vx = -speed; hero.facing = -1; }
+  else if (state.keys.right) { hero.vx = speed; hero.facing = 1; }
+  else hero.vx *= 0.75;
+
+  const lv = level;
+  const obstacleLeft = lv.obstacleX - 40;
+  if (!solved && hero.x + hero.w > obstacleLeft && hero.vx > 0) {
+    hero.vx = 0;
+    hero.x = obstacleLeft - hero.w;
+    // Trigger crafting if not already open
+    if (!document.getElementById('spell-modal').classList.contains('show') && !solved && recipeStep === 0) {
+      startCrafting();
+    }
+  }
+
+  hero.x += hero.vx * dt;
+  if (hero.x < 20) hero.x = 20;
+  if (hero.x > lv.length - hero.w - 20) hero.x = lv.length - hero.w - 20;
+
+  hero.vy += 0.7 * dt;
+  hero.y += hero.vy * dt;
+  if (hero.y + hero.h >= GROUND_Y) {
+    if (!hero.onGround && hero.vy > 5) spawnDust(hero.x + hero.w/2, GROUND_Y);
+    hero.y = GROUND_Y - hero.h;
+    hero.vy = 0;
+    hero.onGround = true;
+  } else hero.onGround = false;
+
+  if (Math.abs(hero.vx) > 0.5 && hero.onGround) hero.animT += dt * 0.3;
+
+  const targetCam = hero.x - W * 0.35;
+  state.cameraX += (targetCam - state.cameraX) * 0.1 * dt;
+  state.cameraX = Math.max(0, Math.min(level.length - W, state.cameraX));
+
+  if (solved && hero.x > level.length - 200) nextLevel();
+}
+
+function nextLevel() {
+  sfxWin();
+  spawnStars(hero.x + hero.w/2, hero.y, 40);
+  state.running = false;
+  setTimeout(() => {
+    if (state.level + 1 >= LEVELS.length) {
+      document.getElementById('win-stats').textContent = 
+        `You collected ${state.stars} stars across ${LEVELS.length} levels and built every item! You are a true SpellCraft Master!`;
+      document.getElementById('win-screen').classList.remove('hidden');
+      sfxWin();
+      speak('Congratulations! You saved the kingdom!');
+    } else {
+      loadLevel(state.level + 1);
+      state.running = true;
+    }
+  }, 900);
+}
+
+function updateWorld(dt) {
+  state.particles.forEach(p => { p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 0.15*dt; p.life -= dt; });
+  state.particles = state.particles.filter(p => p.life > 0);
+  state.floaters.forEach(f => { f.y -= 0.8*dt; f.life -= dt; });
+  state.floaters = state.floaters.filter(f => f.life > 0);
+  if (summonAnim > 0) summonAnim = Math.max(0, summonAnim - 0.02*dt);
+}
+
+// ============================================================
+// RENDERING (unchanged visuals from previous version)
+// ============================================================
+function render() {
+  const theme = level ? level.theme : 'grass';
+  drawSky(theme);
+  drawClouds();
+  drawMountains(theme);
+  drawGround(theme);
+  if (level) {
+    drawObstacle();
+    if (solved) drawSummoned();
+    drawCastle();
+    drawFlag();
+  }
+  drawHero();
+  drawParticles();
+  drawFloaters();
+}
+function drawSky(theme) {
+  let top, bot;
+  if (theme === 'grass') { top = '#5c94fc'; bot = '#a8d8ff'; }
+  else if (theme === 'cave') { top = '#1a1a2e'; bot = '#2c2c54'; }
+  else if (theme === 'sky') { top = '#74b9ff'; bot = '#dfe6e9'; }
+  else { top = '#2d1b4e'; bot = '#6c3483'; }
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0, top); g.addColorStop(1, bot);
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+}
+function drawClouds() {
+  const baseOff = state.cameraX * 0.3;
+  for (let i = 0; i < 8; i++) {
+    const x = ((i * 260) - baseOff) % (W + 200) - 100;
+    const y = 60 + (i % 3) * 45;
+    drawCloud(x, y, 1 + (i % 2) * 0.3);
+  }
+}
+function drawCloud(x, y, s) {
+  ctx.fillStyle = '#ffffff';
+  [[0,0,30,18],[22,-8,34,22],[48,0,28,18],[14,12,44,16]].forEach(([dx,dy,w,h])=>{
+    ctx.fillRect(x + dx*s, y + dy*s, w*s, h*s);
+  });
+}
+function drawMountains(theme) {
+  if (theme !== 'grass' && theme !== 'sky') return;
+  const off = state.cameraX * 0.4;
+  for (let i = 0; i < 6; i++) {
+    const x = ((i * 320) - off) % (W + 400) - 200;
+    const mh = 140 + (i % 3) * 60;
+    ctx.fillStyle = theme === 'grass' ? '#2e8b57' : '#7fb8d6';
+    ctx.beginPath();
+    ctx.moveTo(x, GROUND_Y);
+    ctx.lineTo(x + 140, GROUND_Y - mh);
+    ctx.lineTo(x + 280, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+  }
+}
+function drawGround(theme) {
+  let topCol='#7cfc00', dirtCol='#8b4513', lineCol='#5a2d0c';
+  if (theme === 'cave') { topCol='#4a4a6a'; dirtCol='#2a2a3e'; lineCol='#18182a'; }
+  else if (theme === 'sky') { topCol='#f8f9fa'; dirtCol='#dfe6e9'; lineCol='#b2bec3'; }
+  else if (theme === 'castle') { topCol='#7f8c8d'; dirtCol='#34495e'; lineCol='#2c3e50'; }
+  ctx.fillStyle = dirtCol; ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  ctx.fillStyle = topCol; ctx.fillRect(0, GROUND_Y, W, 16);
+  ctx.strokeStyle = lineCol; ctx.lineWidth = 2;
+  const brickW = 64;
+  const off = state.cameraX % brickW;
+  for (let x = -off; x < W; x += brickW) {
+    ctx.strokeRect(x, GROUND_Y + 16, brickW, 32);
+    ctx.strokeRect(x + brickW/2, GROUND_Y + 48, brickW, 32);
+  }
+}
+function drawObstacle() {
+  if (solved) return;
+  const lv = level;
+  const x = lv.obstacleX - state.cameraX;
+  const y = GROUND_Y;
+  const w = lv.final.word;
+  if (w === 'BRIDGE') {
+    ctx.fillStyle = '#3498db'; ctx.fillRect(x - 80, y - 30, 240, 40);
+    ctx.fillStyle = '#2980b9';
+    for (let i=0;i<6;i++) ctx.fillRect(x-80+i*40, y-26+(i%2)*10, 24, 4);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🌊 RIVER', x-20, y-50);
+  } else if (w === 'LADDER') {
+    ctx.fillStyle='#8e44ad'; ctx.fillRect(x, y-180, 160, 180);
+    ctx.fillStyle='#6c3483'; for(let i=0;i<4;i++) ctx.fillRect(x+10,y-170+i*44,140,8);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('⛰️ CLIFF', x+30, y-200);
+  } else if (w === 'TORCH') {
+    ctx.fillStyle='#000000cc'; ctx.fillRect(x-30, 0, W-x+30, H);
+    ctx.fillStyle='#fff'; ctx.font='bold 24px monospace'; ctx.fillText('🌑 DARK!', x+20, y-140);
+  } else if (w === 'ROPE') {
+    ctx.fillStyle='#000'; ctx.fillRect(x-40, y-40, 200, 100);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🕳️ CHASM', x-10, y-55);
+  } else if (w === 'BALLOON') {
+    ctx.fillStyle='#fff'; ctx.fillRect(x, y-260, 140, 26);
+    ctx.strokeStyle='#3498db'; ctx.lineWidth=3; ctx.strokeRect(x, y-260, 140, 26);
+    ctx.fillStyle='#2c3e50'; ctx.font='bold 18px monospace'; ctx.fillText('☁️ TOO HIGH', x-10, y-280);
+  } else if (w === 'WINGS') {
+    ctx.fillStyle='#2ecc71'; ctx.fillRect(x, y-280, 160, 30);
+    ctx.fillStyle='#8b4513'; ctx.fillRect(x+20, y-250, 120, 40);
+    ctx.fillStyle='#2c3e50'; ctx.font='bold 18px monospace'; ctx.fillText('🏝️ ISLAND', x+15, y-300);
+  } else if (w === 'KEY') {
+    ctx.fillStyle='#7f8c8d'; ctx.fillRect(x, y-220, 160, 220);
+    ctx.fillStyle='#34495e'; ctx.fillRect(x+30, y-170, 100, 170);
+    ctx.fillStyle='#e67e22'; ctx.fillRect(x+72, y-90, 16, 22);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🔒 LOCKED', x+20, y-240);
+  } else if (w === 'SWORD') {
+    ctx.fillStyle='#c0392b'; ctx.fillRect(x+40, y-190, 120, 150);
+    ctx.fillRect(x+80, y-240, 80, 70);
+    ctx.fillStyle='#f1c40f'; ctx.fillRect(x+100, y-220, 14, 14); ctx.fillRect(x+128, y-220, 14, 14);
+    ctx.fillStyle='#e67e22'; ctx.fillRect(x+110, y-190, 40, 20);
+    ctx.fillStyle='#8e44ad'; ctx.fillRect(x-10, y-200, 50, 60); ctx.fillRect(x+160, y-200, 50, 60);
+    ctx.fillStyle='#fff'; ctx.font='bold 22px monospace'; ctx.fillText('🐉 DRAGON!', x+30, y-270);
+  }
+}
+function drawSummoned() {
+  const lv = level;
+  const x = lv.obstacleX - state.cameraX;
+  const y = GROUND_Y;
+  const scale = 1 + summonAnim * 0.3;
+  const alpha = 1 - summonAnim * 0.5;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x + 60, y - 60);
+  ctx.scale(scale, scale);
+  ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 20 + summonAnim * 40;
+  ctx.font = '64px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(lv.final.emoji, 0, 0);
+  ctx.restore();
+  ctx.textAlign = 'left'; ctx.shadowBlur = 0;
+}
+function drawCastle() {
+  const endX = level.length - 200 - state.cameraX;
+  if (endX > W + 50) return;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(endX, GROUND_Y-200, 160, 200);
+  ctx.fillRect(endX-20, GROUND_Y-240, 40, 60); ctx.fillRect(endX+140, GROUND_Y-240, 40, 60);
+  ctx.fillRect(endX+60, GROUND_Y-260, 40, 80);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(endX+60, GROUND_Y-80, 40, 80);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(endX+76, GROUND_Y-300, 4, 40);
+  ctx.beginPath(); ctx.moveTo(endX+80, GROUND_Y-300);
+  ctx.lineTo(endX+110, GROUND_Y-288); ctx.lineTo(endX+80, GROUND_Y-276);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(endX+30, GROUND_Y-160, 20, 30);
+  ctx.fillRect(endX+110, GROUND_Y-160, 20, 30);
+}
+function drawFlag() {
+  const fx = 20 - state.cameraX;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(fx, GROUND_Y-80, 4, 80);
+  ctx.fillStyle='#27ae60'; ctx.beginPath();
+  ctx.moveTo(fx+4, GROUND_Y-80); ctx.lineTo(fx+44, GROUND_Y-66);
+  ctx.lineTo(fx+4, GROUND_Y-52); ctx.closePath(); ctx.fill();
+}
+function drawHero() {
+  const x = hero.x - state.cameraX, y = hero.y, w = hero.w, h = hero.h;
+  if (hero.invuln > 0 && Math.floor(hero.invuln*10)%2===0) return;
+  ctx.save(); ctx.translate(x + w/2, y); ctx.scale(hero.facing, 1);
+  ctx.fillStyle='#00000040'; ctx.beginPath(); ctx.ellipse(0, h+4, w*0.4, 6, 0, 0, Math.PI*2); ctx.fill();
+  const legOffset = Math.sin(hero.animT)*4;
+  ctx.fillStyle='#2980b9'; ctx.fillRect(-14+legOffset, h-18, 12, 18); ctx.fillRect(2-legOffset, h-18, 12, 18);
+  ctx.fillStyle='#8b4513'; ctx.fillRect(-16+legOffset, h-6, 16, 6); ctx.fillRect(0-legOffset, h-6, 16, 6);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16, h-42, 32, 26);
+  ctx.fillStyle='#3498db'; ctx.fillRect(-14, h-50, 28, 10);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-10, h-50, 5, 10); ctx.fillRect(5, h-50, 5, 10);
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(-10, h-42, 5, 5); ctx.fillRect(5, h-42, 5, 5);
+  ctx.fillStyle='#fdbcb4'; ctx.fillRect(-14, h-66, 28, 18);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16, h-70, 32, 10); ctx.fillRect(2, h-68, 18, 8);
+  ctx.fillStyle='#c0392b'; ctx.fillRect(10, h-64, 12, 4);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-4, h-58, 4, 6); ctx.fillRect(6, h-58, 4, 6);
+  ctx.fillStyle='#fff'; ctx.fillRect(-3, h-57, 2, 2); ctx.fillRect(7, h-57, 2, 2);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-2, h-52, 12, 4);
+  ctx.restore();
+}
+function drawParticles() {
+  state.particles.forEach(p => {
+    const a = p.life / p.maxLife;
+    ctx.globalAlpha = a;
+    if (p.star) { ctx.fillStyle = p.color; drawStar(p.x - state.cameraX, p.y, p.size); }
+    else { ctx.fillStyle = p.color; ctx.fillRect(p.x - state.cameraX, p.y, p.size, p.size); }
+  });
+  ctx.globalAlpha = 1;
+}
+function drawStar(cx, cy, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = (i*72-90)*Math.PI/180, ai = a + 36*Math.PI/180;
+    if (i === 0) ctx.moveTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
+    else ctx.lineTo(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
+    ctx.lineTo(cx + Math.cos(ai)*r*0.45, cy + Math.sin(ai)*r*0.45);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawFloaters() {
+  state.floaters.forEach(f => {
+    const a = Math.min(1, f.life / 20);
+    ctx.globalAlpha = a;
+    ctx.font = 'bold 22px monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#000'; ctx.fillText(f.text, f.x - state.cameraX + 2, f.y + 2);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x - state.cameraX, f.y);
+  });
+  ctx.globalAlpha = 1; ctx.textAlign = 'left';
+}
+
+// ============================================================
+// BUTTONS
+// ============================================================
+document.getElementById('btn-start').onclick = () => {
+  initAudio();
+  document.getElementById('start-screen').classList.add('hidden');
+  state.lives = 3; state.stars = 0;
+  loadLevel(0);
+  state.running = true;
+  sfxClick();
+};
+document.getElementById('btn-again').onclick = () => {
+  document.getElementById('win-screen').classList.add('hidden');
+  state.lives = 3; state.stars = 0;
+  loadLevel(0);
+  state.running = true;
+  sfxClick();
+};
+document.getElementById('btn-hear').onclick = () => {
+  sfxClick();
+  if (activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord);
+};
+document.getElementById('btn-clear').onclick = () => {
+  sfxClick(); clearSpell();
+};
+
+loadLevel(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
