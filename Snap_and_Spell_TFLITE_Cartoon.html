@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snap &amp; Spell — YOLOv8n-OIV7 (.tflite) + Cartoon</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/image-to-toon@0.1.1/dist/image-to-toon.min.js"></script>
+<script type="module">
+import { ObjectDetector, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+window.MediaPipeVision = { ObjectDetector, FilesetResolver };
+window.dispatchEvent(new Event('mediapipe-ready'));
+</script>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:10px;background:#f0f4f8;font-family:Arial,sans-serif}
+.wrap{max-width:780px;margin:10px auto;padding:16px;text-align:center;background:linear-gradient(135deg,#a8edea,#fed6e3);border:5px solid white;border-radius:24px;box-shadow:0 8px 24px #0002}
+.top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#fffffff0;padding:12px;border-radius:14px;font-weight:bold;font-size:18px}
+.controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:14px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 16px;border:0;border-radius:40px;background:#7563e8;color:white;font-size:15px;font-weight:bold;box-shadow:0 4px #4834d4;cursor:pointer}
+.green{background:#00a884;box-shadow:0 4px #00896f}.orange{background:#f07851;box-shadow:0 4px #c94f32}
+.blue{background:#0984e3;box-shadow:0 4px #0652a3}
+.banner{padding:12px;background:#ff9f43;color:white;border-radius:12px;font-weight:bold;margin-bottom:12px}
+.stage{position:relative;overflow:hidden;border:4px solid white;border-radius:14px;background:#333;line-height:0}
+.stage img{display:block;width:100%;height:auto}
+.hotspot{position:absolute;border:3px dashed #fff;background:#ffe60030;border-radius:8px;cursor:pointer}
+.hotspot.active{border:4px solid #ffdd59;background:#ffdd594d}
+.hotspot.solved{border:3px solid #2ed573;background:#2ed57355}
+.hotspot.solved:after{content:"⭐";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:22px}
+.hotspot.manual{border-color:#f07851;background:#f0785130}
+.panel{display:none;margin-top:14px;padding:16px;background:#fffffff0;border-radius:18px}
+.row{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.hint{font-weight:bold;font-size:18px}.slots,.letters{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin:12px 0}
+.slot{width:42px;height:44px;border:3px dashed #7f8fa6;border-radius:8px;background:white;font-size:22px;font-weight:bold}
+.slot.filled{border-style:solid;border-color:#00a8ff;background:#eef9ff}
+.tile{width:43px;height:43px;border:0;border-radius:10px;background:#00a8ff;color:white;font-size:21px;font-weight:bold}
+.tile:disabled{background:#ddd;color:#999}.feedback{min-height:28px;font-size:19px;font-weight:bold;margin:8px}
+.small{font-size:13px;color:#34495e;line-height:1.4;margin-top:10px}
+</style></head><body>
+<div class="wrap">
+ <div class="top"><span>Snap &amp; Spell Anywhere</span><span>Found: <b id="score">0</b> / <b id="total">0</b></span></div>
+ <div class="controls">
+  <label class="btn">Take Photo<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <label class="btn green">Choose Photo<input id="gallery" type="file" accept="image/*" hidden></label>
+  <button class="btn blue" id="cartoon">Cartoon View</button>
+  <button class="btn orange" id="add">Add a Word</button>
+ </div>
+ <div class="banner" id="banner">Take or choose a photo to start.</div>
+ <div class="stage" id="stage"><img id="photo" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iNDUwIj48cmVjdCB3aWR0aD0iODAwIiBoZWlnaHQ9IjQ1MCIgZmlsbD0iIzJmMzY0MCIvPjx0ZXh0IHg9IjQwMCIgeT0iMjEwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjZmZkZDU5IiBmb250LXNpemU9IjMwIj5UYWtlIG9yIGNob29zZSBhIHBob3RvPC90ZXh0Pjx0ZXh0IHg9IjQwMCIgeT0iMjU1IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSJ3aGl0ZSIgZm9udC1zaXplPSIyMCI+RGV0ZWN0IDYwMSBvYmplY3QgdHlwZXMgYW55d2hlcmUhPC90ZXh0Pjwvc3ZnPg==" alt="Game photo"></div>
+ <div class="panel" id="panel">
+  <div class="row"><span class="hint" id="hint"></span><button class="btn orange" id="hear">Hear Word</button></div>
+  <div class="slots" id="slots"></div><div class="letters" id="letters"></div>
+  <div class="feedback" id="feedback"></div><button class="btn" id="clear">Clear Letters</button>
+ </div>
+ <div class="small">YOLOv8n-OIV7 (.tflite) detects up to 601 object classes: furniture, animals, sports gear, kitchenware, buildings, outdoor objects, and more. If an object is missed, tap Add a Word and mark its position. Cartoon view is display-only; detection runs on the original image.</div>
+</div>
+<script>
+'use strict';
+const TFLITE_MODEL_URL = 'https://eastcolco-wan.github.io/Kids-Games/yolov8n-oiv7.tflite';
+const OIV7_CLASSES = ['Accordion','Adhesive tape','Aircraft','Airplane','Alpaca','Ambulance','Animal','Ant','Antelope','Apple','Armadillo','Artichoke','Auto part','Axe','Backpack','Bagel','Baked goods','Balance beam','Ball','Balloon','Banana','Band-aid','Banjo','Barge','Barrel','Baseball bat','Baseball glove','Bat (Animal)','Bathroom accessory','Bathtub','Beaker','Beard','Bed','Bee','Beehive','Beer','Beetle','Belt','Bench','Bicycle','Bicycle helmet','Bicycle wheel','Bidet','Billboard','Billiard table','Bird','Blender','Blue jay','Boat','Bomb','Book','Boot','Bottle','Bottle opener','Bow and arrow','Bowl','Box','Boy','Brassiere','Bread','Briefcase','Broccoli','Bronze sculpture','Building','Bull','Burrito','Bus','Bust','Butterfly','Cabinet','Cake','Cake stand','Calculator','Camel','Can opener','Can','Candle','Candy','Cannon','Canoe','Cantaloupe','Car','Carrot','Cart','Cassette deck','Castle','Cat','Cat furniture','Caterpillar','Cathedral','Cattle','Cello','Centipede','Chain','Chair','Cheese','Cheeseburger','Chest of drawers','Chicken','Chihuahua','Chimney','Chisel','Chocolate','Christmas tree','Cocktail','Cocktail shaker','Coconut','Coffee','Coffee cup','Coffee table','Coffeemaker','Coin','Common fig','Common sunflower','Computer keyboard','Computer monitor','Computer mouse','Container','Convenience store','Cookie','Cooking spray','Corkscrew','Corn','Cosmetics','Couch','Crab','Cream','Crocodile','Croissant','Crown','Crutch','Cucumber','Cupboard','Curtain','Cutting board','Dagger','Dairy Product','Deer','Desk','Diaper','Dice','Digital clock','Dinosaur','Dishwasher','Dog','Dog bed','Doll','Dolphin','Donut','Door','Door handle','Doughnut','Dragonfly','Drawer','Dress','Drill','Drinking straw','Drum','Duck','Dumbbell','Eagle','Earrings','Egg (Food)','Eggplant','Elephant','Envelope','Eraser','Facial tissue holder','Falcon','Fashion accessory','Fax','Fedora','Filing cabinet','Fire hydrant','Fireplace','Fish','Flag','Flashlight','Flower','Flowerpot','Flute','Food','Food processor','Football','Football helmet','Fork','French fries','French horn','Frog','Frying pan','Furniture','Garden Asparagus','Gas stove','Giraffe','Girl','Glasses','Glove','Goat','Goggles','Goldfish','Golf ball','Golf cart','Gondola','Goose','Grape','Grapefruit','Grinder','Guacamole','Guitar','Hair dryer','Hamburger','Hammer','Hamster','Hand dryer','Handbag','Handgun','Harbor seal','Hat','Headphones','Heater','Helicopter','Helmet','High heels','Hiking equipment','Hippopotamus','Home appliance','Honeycomb','Hot dog','House','Houseplant','Human arm','Human beard','Human body','Human ear','Human eye','Human face','Human foot','Human hair','Human hand','Human head','Human leg','Human mouth','Human nose','Ice cream','Ipod','Isopod','Jacket','Jaguar (Animal)','Jeans','Jellyfish','Jet ski','Jug','Juice','Kangaroo','Kettle','Kitchen appliance','Kitchen knife','Kitchen utensil','Kitchenware','Kite','Koala','Ladle','Ladybug','Lamp','Land vehicle','Lantern','Laptop','Lavender (Plant)','Lemon','Leopard','Light bulb','Lighthouse','Lily','Limousine','Lion','Lipstick','Lizard','Lobster','Loveseat','Luggage and bags','Lynx','Magazine','Mammal','Man','Maple','Maracas','Marine invertebrates','Marine mammal','Measuring cup','Meat','Medal','Medical equipment','Microphone','Microwave oven','Milk','Miniskirt','Mirror','Missile','Mixer','Mixing bowl','Mobile phone','Monkey','Moths and butterflies','Motorcycle','Muffin','Mug','Mushroom','Musical instrument','Musical keyboard','Nail (Construction)','Necklace','Newspaper','Nightstand','Oboe','Office building','Office supplies','Orange','Organ (Musical Instrument)','Ostrich','Otter','Oven','Owl','Oyster','Paddle','Palm tree','Pancake','Panda','Paper towel','Parachute','Parking meter','Parrot','Pasta','Pastry','Peach','Pear','Pen','Pencil case','Pencil sharpener','Penguin','Perfume','Person','Personal care','Personal flotation device','Piano','Picnic basket','Picture frame','Pig','Pillow','Pineapple','Pitcher','Pizza','Pizza cutter','Plate','Platter','Plumbing fixture','Polar bear','Pomegranate','Popcorn','Porch','Potato','Potted plant','Power plugs and sockets','Pretzel','Printer','Pumpkin','Punching bag','Rabbit','Raccoon','Racket','Radish','Railing','Railway','Rays and skates','Remote control','Reptile','Rifle','Ring','Roller coaster','Rose','Rugby ball','Ruler','Salad','Sandal','Sandwich','Saucer','Saxophone','Scarf','Scissors','Screwdriver','Sea lion','Sea turtle','Seafood','Seahorse','Segway','Sewing machine','Shark','Sheep','Shelf','Shellfish','Shirt','Shorts','Shotgun','Shower','Shrimp','Sink','Skateboard','Ski','Skirt','Skunk','Skyscraper','Sling (Weapon)','Slipper','Sneakers','Snowboard','Snowman','Sock','Sofa','Spatula','Spoon','Sports equipment','Sports uniform','Squash','Squid','Squirrel','Starfish','Stationary bicycle','Stethoscope','Stool','Stop sign','Strawberry','Street light','Street sign','Studio couch','Submarine','Suit','Suitcase','Sun hat','Sunglasses','Surfboard','Sushi','Swan','Swimming pool','Swimwear','Tank','Tap','Tart','Taxi','Tea','Teapot','Teddy bear','Telephone','Television','Tennis ball','Tennis racket','Tent','Tiara','Tie','Tiger','Tin can','Tire','Toaster','Toilet','Toilet paper','Tomato','Tong','Tool','Toothbrush','Torch','Tortoise','Towel','Tower','Toy','Traffic light','Trailer','Train','Treadmill','Tree','Truck','Trumpet','Turtle','Tvmonitor','Umbrella','Unicycle','Van','Vase','Vegetable','Vehicle','Vehicle registration plate','Violin','Volleyball','Waffle','Waffle iron','Wall clock','Wardrobe','Washing machine','Watch','Watercraft','Watermelon','Weapon','Wheel','Wheelchair','Whipped cream','Whisk','Whiteboard','Wine','Wine glass','Wok','Woodpecker','Worm','Wrench','Zebra','Zucchini'];
+const emojiMap = {PERSON:'🧑',BOY:'👦',GIRL:'👧',MAN:'👨',WOMAN:'👩',BICYCLE:'🚲',CAR:'🚗',MOTORCYCLE:'🏍️',AIRPLANE:'✈️',BUS:'🚌',TRAIN:'🚆',TRUCK:'🚚',BOAT:'⛵',TAXI:'🚕',AMBULANCE:'🚑',HELICOPTER:'🚁',TRACTOR:'🚜',SCOOTER:'🛵',SKATEBOARD:'🛹',SURFBOARD:'🏄',BIRD:'🐦',CAT:'🐱',DOG:'🐶',HORSE:'🐴',SHEEP:'🐑',COW:'🐄',ELEPHANT:'🐘',BEAR:'🐻',ZEBRA:'🦓',GIRAFFE:'🦒',MONKEY:'🐵',RABBIT:'🐰',LION:'🦁',TIGER:'🐯',FISH:'🐟',TURTLE:'🐢',FROG:'🐸',SNAKE:'🐍',BUTTERFLY:'🦋',BEE:'🐝',DUCK:'🦆',CHICKEN:'🐔',PIG:'🐷',GOAT:'🐐',DEER:'🦌',CAMEL:'🐪',CROCODILE:'🐊',OCTOPUS:'🐙',SHARK:'🦈',PENGUIN:'🐧',OWL:'🦉',EAGLE:'🦅',SWAN:'🦢',PARROT:'🦜',DOLPHIN:'🐬',WHALE:'🐳',SEAL:'🦭',BACKPACK:'🎒',UMBRELLA:'☂️',HANDBAG:'👜',TIE:'👔',SUITCASE:'🧳',HAT:'🧢',HELMET:'⛑️',GLASSES:'👓',SHIRT:'👕',DRESS:'👗',PANTS:'👖',SHOES:'👟',SOCKS:'🧦',JACKET:'🧥',BOOT:'🥾',SANDAL:'🩴',BALL:'⚽',BASKETBALL:'🏀',FOOTBALL:'🏈',BASEBALL:'⚾',TENNIS:'🎾',VOLLEYBALL:'🏐',RUGBY:'🏉',BAT:'🏏',GLOVE:'🧤',RACKET:'🎾',SKIS:'🎿',SNOWBOARD:'🏂',KITE:'🪁',FRISBEE:'🥏',DUMBBELL:'🏋️',BOTTLE:'🧴',GLASS:'🥛',CUP:'☕',FORK:'🍴',KNIFE:'🔪',SPOON:'🥄',BOWL:'🥣',PLATE:'🍽️',BANANA:'🍌',APPLE:'🍎',SANDWICH:'🥪',ORANGE:'🍊',BROCCOLI:'🥦',CARROT:'🥕',HOTDOG:'🌭',PIZZA:'🍕',DONUT:'🍩',CAKE:'🎂',BREAD:'🍞',CHEESE:'🧀',EGG:'🥚',RICE:'🍚',NOODLES:'🍜',ICECREAM:'🍦',COOKIE:'🍪',CANDY:'🍬',POPCORN:'🍿',GRAPES:'🍇',WATERMELON:'🍉',STRAWBERRY:'🍓',PINEAPPLE:'🍍',MANGO:'🥭',LEMON:'🍋',COCONUT:'🥥',TOMATO:'🍅',ONION:'🧅',POTATO:'🥔',CORN:'🌽',MUSHROOM:'🍄',CHAIR:'🪑',COUCH:'🛋️',PLANT:'🪴',BED:'🛏️',TABLE:'🍽️',TOILET:'🚽',TV:'📺',LAPTOP:'💻',MOUSE:'🖱️',REMOTE:'📱',KEYBOARD:'⌨️',PHONE:'📱',MICROWAVE:'♨️',OVEN:'🍳',TOASTER:'🍞',SINK:'🚰',FRIDGE:'🧊',BOOK:'📘',CLOCK:'🕒',VASE:'🏺',SCISSORS:'✂️',TEDDY:'🧸',TOOTHBRUSH:'🪥',CUPBOARD:'🗄️',CABINET:'🗄️',DOOR:'🚪',WINDOW:'🪟',MIRROR:'🪞',LAMP:'💡',FAN:'🌀',CURTAIN:'🪟',PILLOW:'🛏️',BLANKET:'🛌',CARPET:'🟫',FLOWER:'🌸',PICTURE:'🖼️',BASKET:'🧺',BOX:'📦',BUCKET:'🪣',KEY:'🔑',LOCK:'🔒',MUG:'☕',PAN:'🍳',POT:'🍲',KETTLE:'🫖',BLENDER:'🥤',TREE:'🌳',SUN:'☀️',MOON:'🌙',STAR:'⭐',CLOUD:'☁️',RAIN:'🌧️',RAINBOW:'🌈',MOUNTAIN:'⛰️',LEAF:'🍃',GRASS:'🌱',CACTUS:'🌵',WATER:'💧',HOUSE:'🏠',BUILDING:'🏢',CASTLE:'🏰',LIGHTHOUSE:'🗼',TENT:'⛺',SIGN:'🪧',MENU:'📋',CART:'🛒',FLAG:'🚩',BALLOON:'🎈',DRUM:'🥁',GUITAR:'🎸',PIANO:'🎹',VIOLIN:'🎻',SOAP:'🧼',TOWEL:'🧻',SHAMPOO:'🧴',COMB:'🪮',HAIRDRYER:'💨',BATHTUB:'🛁',SHOWER:'🚿',TRAFFICLIGHT:'🚦',HYDRANT:'🧯',METER:'🅿️',BENCH:'🪑',FIREPLACE:'🔥',DINOSAUR:'🦕',ROBOT:'🤖',DOLL:'🪆',PUZZLE:'🧩',BLOCKS:'🧱',DESK:'🪑',SHELF:'📚',DRAWER:'🗄️',WARDROBE:'🚪',STOOL:'🪑',FRYINGPAN:'🍳',SPATULA:'🥄',LADLE:'🥄',WHISK:'🥄',CUTTINGBOARD:'🪵',PUMPKIN:'🎃',CUCUMBER:'🥒',EGGPLANT:'🍆',PEACH:'🍑',PEAR:'🍐',SUNGLASSES:'🕶️',WATCH:'⌚',RING:'💍',NECKLACE:'📿',CROWN:'👑',TREADMILL:'🏃',BALANCEBEAM:'🤸',PUNCHINGBAG:'🥊',GOLFBALL:'⛳',SKYSCRAPER:'🏙️',OFFICEBUILDING:'🏢',CONVENIENCESTORE:'🏪',STREETLIGHT:'🚦',STOPSIGN:'🛑',STREETSIGN:'🪧',SWIMMINGPOOL:'🏊',TOWER:'🗼',UNKNOWN:'🔎'};
+const $=id=>document.getElementById(id);
+let detector=null,cocoModel=null,scanId=0,items=[],solved=new Set(),active=null,guess=[],tiles=[],busy=false,audio=null,pendingWord=null,originalSrc=null,cartoonOn=false,toonEngine=null;
+
+function banner(t){$('banner').textContent=t}
+function simplify(raw){let s=raw.toLowerCase().trim();if(s==='unknown'||!s)return '';return s.replace(/[^a-z]/g,'').toUpperCase()}
+function readImage(file){return new Promise((ok,no)=>{let r=new FileReader();r.onerror=no;r.onload=()=>{let im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=r.result};r.readAsDataURL(file)})}
+function clearRound(){items=[];solved=new Set();active=null;busy=false;pendingWord=null;$('score').textContent='0';$('panel').style.display='none';drawBoxes()}
+
+function waitForMediaPipe(){return new Promise(res=>{if(window.MediaPipeVision)return res();window.addEventListener('mediapipe-ready',()=>res(),{once:true})})}
+
+async function getDetector(){
+ if(detector)return detector;
+ await waitForMediaPipe();
+ const {ObjectDetector,FilesetResolver}=window.MediaPipeVision;
+ const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+ detector=await ObjectDetector.createFromOptions(vision,{
+  baseOptions:{modelAssetPath:TFLITE_MODEL_URL,delegate:"GPU"},
+  scoreThreshold:0.35,
+  maxResults:15,
+  runningMode:"IMAGE"
+ });
+ return detector;
+}
+async function getCocoModel(){if(cocoModel)return cocoModel;try{if(tf.getBackend()!=='webgl')await tf.setBackend('webgl')}catch(e){}cocoModel=await cocoSsd.load({base:'lite_mobilenet_v2'});return cocoModel}
+
+async function scanPhoto(e){
+ const file=e.target.files&&e.target.files[0];e.target.value='';if(!file)return;
+ const run=++scanId;clearRound();banner('Preparing photo...');
+ try{
+  const im=await readImage(file);if(run!==scanId)return;
+  const maxDim=640,scale=Math.min(1,maxDim/Math.max(im.width,im.height)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  originalSrc=c.toDataURL('image/jpeg',.82);
+  $('photo').src=cartoonOn?await makeCartoon(originalSrc):originalSrc;
+  banner('Scanning with YOLOv8n-OIV7 (.tflite)...');
+  let dets=[];
+  try{
+   const det=await getDetector();
+   const imgEl=new Image();imgEl.src=originalSrc;await new Promise(r=>{if(imgEl.complete)r();else imgEl.onload=r});
+   const res=det.detect(imgEl);
+   dets=(res.detections||[]).map(d=>({
+    class:(d.categories&&d.categories[0]&&d.categories[0].categoryName)||'unknown',
+    score:(d.categories&&d.categories[0]&&d.categories[0].score)||0,
+    bbox:[d.boundingBox.originX,d.boundingBox.originY,d.boundingBox.width,d.boundingBox.height]
+   }));
+  }catch(err){
+   console.warn('MediaPipe .tflite failed, fallback to COCO-SSD',err);
+   const model=await getCocoModel();
+   const preds=await model.detect(c,15,.35);
+   dets=preds.map(p=>({class:p.class,score:p.score,bbox:p.bbox}));
+  }
+  if(run!==scanId)return;
+  const seen=new Set();
+  dets.forEach(p=>{
+   const word=simplify(p.class);if(!word||seen.has(word))return;seen.add(word);
+   const [x,y,w,h]=p.bbox,left=Math.max(0,x/c.width*100),top=Math.max(0,y/c.height*100);
+   items.push({id:items.length,word,manual:false,hint:(emojiMap[word]||'🔎')+' What is in this box?',left,top,width:Math.max(2,Math.min(100-left,w/c.width*100)),height:Math.max(2,Math.min(100-top,h/c.height*100))});
+  });
+  drawBoxes();
+  banner(items.length?'Found '+items.length+' object word(s). Tap a box to spell!':'No objects found. Try another photo or Add a Word.');
+ }catch(err){console.error(err);if(run===scanId)banner('Scan failed. Check model URL and internet.')}
+}
+
+async function makeCartoon(src){try{if(!toonEngine){toonEngine=new window.CaricatureEngine({config:{style:'cartoon',mode:'color',edgeStrength:0.85,posterizeLevels:6,smoothness:4}})}const blob=await (await fetch(src)).blob();await toonEngine.process(blob);return await toonEngine.getBase64()}catch(e){console.warn('cartoon failed',e);return src}}
+async function toggleCartoon(){if(!originalSrc)return;cartoonOn=!cartoonOn;if(cartoonOn){$('photo').src=await makeCartoon(originalSrc)}else{$('photo').src=originalSrc}}
+
+function drawBoxes(){$('stage').querySelectorAll('.hotspot').forEach(b=>b.remove());$('total').textContent=items.length;items.slice().sort((a,b)=>b.width*b.height-a.width*a.height).forEach(it=>{let b=document.createElement('button');b.className='hotspot'+(it.manual?' manual':'');b.id='box-'+it.id;b.style.cssText='top:'+it.top+'%;left:'+it.left+'%;width:'+it.width+'%;height:'+it.height+'%';b.setAttribute('aria-label','Spell '+it.word);b.onclick=e=>{e.stopPropagation();chooseItem(it.id)};$('stage').appendChild(b)})}
+function addWord(){const v=prompt('Type one object name (letters only):');if(!v)return;const word=v.toUpperCase().replace(/[^A-Z]/g,'');if(!word||word.length>14){banner('Enter a word from 1 to 14 letters.');return}pendingWord=word;banner('Tap the photo where '+word+' is located.')}
+$('stage').addEventListener('click',e=>{if(!pendingWord)return;const r=$('photo').getBoundingClientRect();const x=(e.clientX-r.left)/r.width*100,y=(e.clientY-r.top)/r.height*100;const id=items.length?Math.max(...items.map(i=>i.id))+1:0,w=Math.min(30,Math.max(12,pendingWord.length*3.2)),h=18;items.push({id,word:pendingWord,manual:true,hint:(emojiMap[pendingWord]||'🔎')+' Find and spell this object.',left:Math.max(0,Math.min(100-w,x-w/2)),top:Math.max(0,Math.min(100-h,y-h/2)),width:w,height:h});pendingWord=null;drawBoxes();banner('Word added. Tap its box to spell it.')});
+
+function initAudio(){let A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!audio)audio=new A();if(audio.state==='suspended')audio.resume()}
+function tone(f,d){initAudio();if(!audio)return;try{let o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.08,audio.currentTime);g.gain.exponentialRampToValueAtTime(.01,audio.currentTime+d);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function speak(){if(!active||!window.speechSynthesis)return;speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(active.word.toLowerCase());u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function chooseItem(id){if(solved.has(id)||busy)return;active=items.find(i=>i.id===id);if(!active)return;initAudio();document.querySelectorAll('.hotspot').forEach(b=>b.classList.remove('active'));$('box-'+id)?.classList.add('active');$('hint').textContent=active.hint;$('feedback').textContent='';$('panel').style.display='block';guess=Array(active.word.length).fill(null);let chars=active.word.split(''),abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ';while(chars.length<active.word.length+2)chars.push(abc[Math.floor(Math.random()*26)]);tiles=shuffle(chars).map((char,id)=>({char,id,used:false}));render();setTimeout(speak,180)}
+function render(){$('slots').innerHTML='';guess.forEach((t,i)=>{let b=document.createElement('button');b.className='slot'+(t?' filled':'');b.textContent=t?t.char:'';b.onclick=()=>removeLetter(i);$('slots').appendChild(b)});$('letters').innerHTML='';tiles.forEach(t=>{let b=document.createElement('button');b.className='tile';b.textContent=t.char;b.disabled=t.used;b.onclick=()=>pick(t.id);$('letters').appendChild(b)})}
+function pick(id){if(busy)return;let i=guess.indexOf(null),t=tiles.find(x=>x.id===id);if(i<0||!t||t.used)return;t.used=true;guess[i]=t;tone(440,.08);render();if(!guess.includes(null))check()}
+function removeLetter(i){if(busy||!guess[i])return;guess[i].used=false;guess[i]=null;$('feedback').textContent='';render()}
+function resetWord(){if(busy)return;tiles.forEach(t=>t.used=false);guess.fill(null);$('feedback').textContent='';render()}
+function check(){let answer=guess.map(t=>t.char).join(''),f=$('feedback'),round=scanId;busy=true;if(answer===active.word){solved.add(active.id);$('score').textContent=solved.size;f.style.color='#20a464';f.textContent='Correct! Great spelling!';$('box-'+active.id)?.classList.add('solved');$('box-'+active.id)?.classList.remove('active');tone(523,.15);setTimeout(()=>tone(659,.15),150);setTimeout(()=>tone(784,.25),300);setTimeout(()=>{busy=false;if(round!==scanId)return;$('panel').style.display='none';banner(solved.size===items.length?'You spelled every word! Take another photo to play again.':'Great work! Tap another box!')},1250)}else{f.style.color='#ff4757';f.textContent='Not quite. Check the letters!';tone(180,.25);setTimeout(()=>{busy=false;if(round===scanId)resetWord()},900)}}
+
+$('camera').addEventListener('change',scanPhoto);$('gallery').addEventListener('change',scanPhoto);
+$('add').onclick=addWord;$('hear').onclick=speak;$('clear').onclick=resetWord;$('cartoon').onclick=toggleCartoon;
+banner('false'==='true'?'Default photo loaded. Select a photo to scan it.':'Take or choose a photo to begin.');
+</script></body></html>
