@@ -1,0 +1,381 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Ahmad Car Racing</title>
+</head>
+<body style="background-color: #121212; margin: 0; padding: 0;">
+<div style="display: flex; flex-direction: column; align-items: center; font-family: 'Courier New', monospace; background: #2b2b2b; color: #FFFFFF; padding: 20px; border-radius: 25px; width: 340px; margin: 30px auto; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 4px solid #444; user-select: none;">
+  <h1 style="margin: 0 0 5px 0; color: #ffcc00; font-size: 22px; letter-spacing: 2px; text-shadow: 2px 2px #000; text-align: center;">AHMAD CAR RACING</h1>
+  <h3 style="margin: 0 0 12px 0; color: #aaa; font-size: 13px; letter-spacing: 1px;">BRICK GAME - 3 LANE RACE</h3>
+
+  <div style="display: flex; justify-content: space-between; width: 240px; margin-bottom: 10px; font-size: 13px; font-weight: bold; background: #111; padding: 8px 10px; border-radius: 5px; box-sizing: border-box;">
+    <span style="color: #00ff00;">SC:<span id="score">0000</span></span>
+    <span style="color: #ffcc00;">HI:<span id="highScore">0000</span></span>
+    <span style="color: #ff3333;">SPD:<span id="speed">1</span></span>
+  </div>
+
+  <canvas id="raceCanvas" width="220" height="440" style="border: 6px double #555; background: #9ead86; border-radius: 4px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5);"></canvas>
+
+  <!-- On-Screen Handheld Touch Controls -->
+  <div style="display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: 15px; gap: 12px;">
+
+    <!-- Standard Pause Button (shown during gameplay) -->
+    <div id="playTopControls" style="display: flex; justify-content: center; width: 260px;">
+      <button id="btnPause" style="background: #555; color: #fff; border: 2px solid #222; border-radius: 12px; padding: 6px 18px; font-family: 'Courier New', monospace; font-size: 12px; font-weight: bold; cursor: pointer; box-shadow: 0 3px #111; touch-action: manipulation;">
+        PAUSE (SPACE)
+      </button>
+    </div>
+
+    <!-- Game Over Choice Buttons (shown only on crash) -->
+    <div id="gameOverControls" style="display: none; justify-content: space-between; width: 260px; gap: 8px;">
+      <button id="btnContinue" style="flex: 1; background: #009933; color: #fff; border: 2px solid #004d1a; border-radius: 12px; padding: 7px 6px; font-family: 'Courier New', monospace; font-size: 11px; font-weight: bold; cursor: pointer; box-shadow: 0 3px #003311; touch-action: manipulation;">
+        CONTINUE (C)
+      </button>
+      <button id="btnRestart" style="flex: 1; background: #cc2900; color: #fff; border: 2px solid #661400; border-radius: 12px; padding: 7px 6px; font-family: 'Courier New', monospace; font-size: 11px; font-weight: bold; cursor: pointer; box-shadow: 0 3px #4d0f00; touch-action: manipulation;">
+        RESTART (SPACE)
+      </button>
+    </div>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; width: 260px;">
+      <button id="btnLeft" style="width: 65px; height: 65px; border-radius: 50%; background: #e6b800; color: #111; border: 3px solid #997a00; font-size: 24px; font-weight: bold; cursor: pointer; box-shadow: 0 4px #665200; touch-action: manipulation;">
+        ◀
+      </button>
+
+      <button id="btnBoost" style="width: 75px; height: 55px; border-radius: 15px; background: #cc2900; color: #fff; border: 3px solid #801a00; font-family: 'Courier New', monospace; font-size: 14px; font-weight: bold; cursor: pointer; box-shadow: 0 4px #4d0f00; touch-action: manipulation;">
+        ▲<br>BOOST
+      </button>
+
+      <button id="btnRight" style="width: 65px; height: 65px; border-radius: 50%; background: #e6b800; color: #111; border: 3px solid #997a00; font-size: 24px; font-weight: bold; cursor: pointer; box-shadow: 0 4px #665200; touch-action: manipulation;">
+        ▶
+      </button>
+    </div>
+
+    <div>
+      <p style="font-size: 11px; color: #bbb; text-align: center; margin-top: 15px; line-height: 1.4;">
+      Tap the game screen to start keyboar controls!<br>
+      <b>← / → Key</b> : Steer Left / Right (3 Lanes)<br>
+      <b>↑ Key</b> : Boost Speed | <b>SPACE</b> : Restart / Pause
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('raceCanvas');
+const ctx = canvas.getContext('2d');
+const COLS = 11;
+const ROWS = 20;
+const BLOCK = 20;
+const ON_COLOR = '#1f2419';
+const OFF_COLOR = '#8b9b73';
+const WHITE_COLOR = '#ffffff';
+
+const CAR_SHAPE = [
+  '010'.split('').map(Number),
+  '111'.split('').map(Number),
+  '010'.split('').map(Number),
+  '111'.split('').map(Number),
+  '101'.split('').map(Number)
+];
+const CAR_HEIGHT = 5;
+const LANE_START_COLS = '1,4,7'.split(',').map(Number);
+
+let playerLane = 1;
+let enemies = [];
+let score = 0;
+let highScore = parseInt(localStorage.getItem('ahmadRaceHighScore')) || 0;
+let speed = 1;
+let roadOffset = 0;
+let gameOver = false;
+let isPaused = false;
+let lastTime = 0;
+let dropCounter = 0;
+let audioCtx = null;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playTone(freq, type, duration) {
+  if (!audioCtx) return;
+  try {
+    let osc = audioCtx.createOscillator();
+    let gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+function playCrashSound() {
+  playTone(150, 'sawtooth', 0.6);
+  playTone(80, 'triangle', 0.8);
+}
+
+function playResetSound() {
+  playTone(520, 'square', 0.1);
+}
+
+function playScoreSound() {
+  playTone(600, 'square', 0.08);
+  setTimeout(() => playTone(800, 'square', 0.12), 80);
+}
+
+function playMoveSound() {
+  playTone(320, 'square', 0.04);
+}
+
+function updateControlUI() {
+  document.getElementById('playTopControls').style.display = gameOver ? 'none' : 'flex';
+  document.getElementById('gameOverControls').style.display = gameOver ? 'flex' : 'none';
+}
+
+function drawCell(x, y, type) {
+  if (type === 2) {
+    ctx.fillStyle = WHITE_COLOR;
+  } else {
+    ctx.fillStyle = type === 1 ? ON_COLOR : OFF_COLOR;
+  }
+  ctx.fillRect(x * BLOCK + 2, y * BLOCK + 2, BLOCK - 4, BLOCK - 4);
+  if (type !== 0) {
+    ctx.fillStyle = OFF_COLOR;
+    ctx.fillRect(x * BLOCK + 5, y * BLOCK + 5, BLOCK - 10, BLOCK - 10);
+    ctx.fillStyle = type === 2 ? WHITE_COLOR : ON_COLOR;
+    ctx.fillRect(x * BLOCK + 7, y * BLOCK + 7, BLOCK - 14, BLOCK - 14);
+  }
+}
+
+function drawGrid(grid) {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      drawCell(c, r, grid[r][c]);
+    }
+  }
+}
+
+function placeCar(grid, lane, topY, isPlayer) {
+  const startCol = LANE_START_COLS[lane];
+  for (let r = 0; r < CAR_HEIGHT; r++) {
+    for (let c = 0; c < 3; c++) {
+      if (CAR_SHAPE[r][c] === 1) {
+        const gy = topY + r;
+        const gx = startCol + c;
+        if (gy >= 0 && gy < ROWS && gx >= 0 && gx < COLS) {
+          grid[gy][gx] = isPlayer ? 2 : 1;
+        }
+      }
+    }
+  }
+}
+
+function createEmptyGrid() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+}
+
+function checkCollision() {
+  for (let e of enemies) {
+    if (e.lane === playerLane) {
+      if (e.y + CAR_HEIGHT > 15 && e.y < 20) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getRandomLane() {
+  return Math.floor(Math.random() * 3);
+}
+
+function resetGame() {
+  playerLane = 1;
+  enemies = [{ lane: getRandomLane(), y: -CAR_HEIGHT - 2 }];
+  score = 0;
+  speed = 1;
+  gameOver = false;
+  isPaused = false;
+  dropCounter = 0;
+  lastTime = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updateControlUI();
+  updateHUD();
+  playResetSound();
+  render();
+}
+
+function continueGame() {
+  if (!gameOver) return;
+  initAudio();
+  enemies = [{ lane: getRandomLane(), y: -CAR_HEIGHT - 2 }];
+  gameOver = false;
+  isPaused = false;
+  dropCounter = 0;
+  lastTime = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updateControlUI();
+  playResetSound();
+  render();
+}
+
+function updateHUD() {
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('ahmadRaceHighScore', highScore);
+  }
+  document.getElementById('score').innerText = score.toString().padStart(4, '0');
+  document.getElementById('highScore').innerText = highScore.toString().padStart(4, '0');
+  document.getElementById('speed').innerText = speed;
+}
+
+function step() {
+  if (gameOver || isPaused) return;
+  roadOffset = (roadOffset + 1) % 4;
+  for (let e of enemies) {
+    e.y += 1;
+  }
+  if (enemies[enemies.length - 1].y >= 8) {
+    enemies.push({ lane: getRandomLane(), y: -CAR_HEIGHT - 2 });
+  }
+  if (enemies[0].y >= ROWS) {
+    enemies.shift();
+    score += 10;
+    playScoreSound();
+    //speed = Math.min(10, Math.floor(score / 50) + 1);
+    speed = Math.floor(score / 50) + 1;
+    updateHUD();
+  }
+  if (checkCollision()) {
+    gameOver = true;
+    updateControlUI();
+    playCrashSound();
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const grid = createEmptyGrid();
+  for (let r = 0; r < ROWS; r++) {
+    if ((r + roadOffset) % 4 !== 0) {
+      grid[r][0] = 1;
+      grid[r][COLS - 1] = 1;
+    }
+  }
+  for (let e of enemies) {
+    placeCar(grid, e.lane, e.y, false);
+  }
+  placeCar(grid, playerLane, 15, true);
+  drawGrid(grid);
+
+  if (gameOver) {
+    ctx.fillStyle = 'rgba(31, 36, 25, 0.88)';
+    ctx.fillRect(15, 165, 190, 90);
+    ctx.fillStyle = '#9ead86';
+    ctx.font = 'bold 20px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', 110, 195);
+    ctx.font = '11px Courier New';
+    ctx.fillText('TAP CONTINUE (PRESS C) OR', 110, 220);
+    ctx.fillText('RESTART (PRESS SPACE)', 110, 238);
+  } else if (isPaused) {
+    ctx.fillStyle = 'rgba(31, 36, 25, 0.85)';
+    ctx.fillRect(30, 180, 160, 60);
+    ctx.fillStyle = '#9ead86';
+    ctx.font = 'bold 20px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', 110, 215);
+  }
+}
+
+function gameLoop(time = 0) {
+  const delta = time - lastTime;
+  lastTime = time;
+  dropCounter += delta;
+  //const interval = Math.max(16, 300 * Math.pow(0.88, speed - 1));
+  const interval = Math.max(16, 300 * Math.pow(0.88, speed - 1));
+  if (dropCounter > interval) {
+    step();
+    dropCounter = 0;
+  }
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+function moveLeft() {
+  initAudio();
+  if (gameOver || isPaused) return;
+  if (playerLane > 0) {
+    playerLane -= 1;
+    playMoveSound();
+    render();
+  }
+}
+function moveRight() {
+  initAudio();
+  if (gameOver || isPaused) return;
+  if (playerLane < 2) {
+    playerLane += 1;
+    playMoveSound();
+    render();
+  }
+}
+function boostSpeed() {
+  initAudio();
+  if (gameOver || isPaused) return;
+  step();
+  playTone(400, 'square', 0.02);
+  render();
+}
+function togglePause() {
+  initAudio();
+  if (gameOver) return;
+  isPaused = !isPaused;
+  render();
+}
+document.addEventListener('keydown', e => {
+  const navKeys = '32,37,38,39,40'.split(',').map(Number);
+  if (navKeys.includes(e.keyCode)) {
+    e.preventDefault();
+  }
+  if (e.keyCode === 32) {
+    if (gameOver) resetGame();
+    else togglePause();
+  }
+  if (e.keyCode === 67 && gameOver) {
+    continueGame();
+  }
+  if (e.keyCode === 37) moveLeft();
+  if (e.keyCode === 39) moveRight();
+  if (e.keyCode === 38) boostSpeed();
+});
+function bindButton(id, action) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('touchstart', e => {
+    e.preventDefault();
+    action();
+  }, { passive: false });
+  btn.addEventListener('mousedown', e => {
+    e.preventDefault();
+    action();
+  });
+}
+bindButton('btnLeft', moveLeft);
+bindButton('btnRight', moveRight);
+bindButton('btnBoost', boostSpeed);
+bindButton('btnPause', togglePause);
+bindButton('btnContinue', continueGame);
+bindButton('btnRestart', resetGame);
+resetGame();
+gameLoop();
+</script>
+</body>
+</html>
