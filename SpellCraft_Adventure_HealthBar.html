@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>SpellCraft Adventure — Health Bar Edition</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1a1a2e;font-family:'Courier New',monospace;overscroll-behavior:none;touch-action:none}
+  #game-wrap{position:fixed;inset:0;width:100vw;height:100dvh;background:#5c94fc;overflow:hidden}
+  canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+
+  #hud{position:absolute;top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));display:flex;justify-content:space-between;gap:6px;color:#fff;font-weight:bold;font-size:clamp(11px,2.6vmin,17px);text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5;flex-wrap:wrap}
+  .hud-box{background:#000a;padding:4px clamp(7px,1.8vmin,12px);border-radius:10px;border:2px solid #ffd700;display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .hud-box.coins{border-color:#f1c40f;background:#3d2c00cc}
+
+  /* ===== Horizontal Health Bar ===== */
+  #health-wrap{
+    position:absolute;
+    top:max(6px,env(safe-area-inset-top));
+    left:50%;
+    transform:translateX(-50%);
+    width:min(46vw,420px);
+    z-index:6;
+    pointer-events:none;
+  }
+  #health-bar{
+    position:relative;
+    width:100%;
+    height:clamp(16px,3.2vmin,24px);
+    background:#000a;
+    border:2px solid #fff8;
+    border-radius:999px;
+    overflow:hidden;
+    box-shadow:0 2px 0 #0006;
+  }
+  #health-fill{
+    position:absolute;
+    top:0; left:0; bottom:0;
+    width:100%;
+    background:linear-gradient(90deg,#e74c3c,#f1c40f 55%,#2ecc71);
+    transition:width .35s cubic-bezier(.4,0,.2,1);
+  }
+  #health-fill.low{ background:linear-gradient(90deg,#c0392b,#e74c3c); }
+  #health-fill.crit{ background:#c0392b; animation:critPulse .6s infinite alternate; }
+  @keyframes critPulse{ from{filter:brightness(1)} to{filter:brightness(1.6)} }
+  #health-label{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+    font-size:clamp(9px,2vmin,13px);
+    font-weight:bold;
+    color:#fff;
+    text-shadow:1px 1px 0 #000;
+    letter-spacing:.5px;
+  }
+  #health-hurt{
+    animation:hurtFlash .3s;
+  }
+  @keyframes hurtFlash{
+    0%{background:#fff}
+    100%{background:#000a}
+  }
+
+  #craft-banner-left{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + clamp(42px,9vmin,64px));left:max(10px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center;gap:2px;background:#000b;border:2px solid #ffd700;border-radius:14px;padding:6px 10px;z-index:6;pointer-events:none;opacity:0;transform:translateX(-30px);transition:all .35s ease}
+  #craft-banner-left.show{opacity:1;transform:translateX(0)}
+  .left-emoji{font-size:clamp(26px,6vmin,42px);line-height:1}
+  .left-label{font-size:clamp(8px,1.8vmin,11px);color:#ffd700;font-weight:bold;text-transform:uppercase;letter-spacing:1px}
+
+  #materials-rail{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + clamp(42px,9vmin,64px));right:max(10px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:clamp(6px,1.5vmin,10px);z-index:6;pointer-events:none}
+  .mat-slot{display:flex;align-items:center;gap:6px;background:#000b;border:2px solid #fff5;border-radius:12px;padding:4px 8px;min-width:clamp(68px,16vmin,110px);opacity:0;transform:translateX(30px);transition:all .4s cubic-bezier(.34,1.56,.64,1)}
+  .mat-slot.show{opacity:1;transform:translateX(0)}
+  .mat-slot.done{border-color:#2ecc71;background:#0b3d2ecc;box-shadow:0 0 12px #2ecc71}
+  .mat-emoji{font-size:clamp(20px,5vmin,32px);line-height:1}
+  .mat-word{font-size:clamp(8px,1.8vmin,12px);color:#fff;font-weight:bold;text-transform:uppercase;letter-spacing:.5px}
+  .mat-slot.done .mat-word{color:#7dffb3}
+
+  #choice-modal,#spell-modal,#enemy-modal,#puzzle-modal{position:absolute;inset:0;background:#000d;backdrop-filter:blur(4px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));z-index:10;overflow-y:auto}
+  #choice-modal.show,#spell-modal.show,#enemy-modal.show,#puzzle-modal.show{display:flex;animation:pop .22s ease}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+
+  .choice-card,.spell-card,.enemy-card,.puzzle-card{background:#fff8e7;border:4px solid #c0392b;border-radius:18px;padding:clamp(12px,2.5vmin,20px) clamp(14px,3vmin,24px);width:min(96vw,660px);max-height:calc(100dvh - 16px);overflow-y:auto;text-align:center;box-shadow:0 8px 0 #7f1d1d}
+  .choice-card{border-color:#2980b9;box-shadow:0 8px 0 #1a5276}
+  .enemy-card{border-color:#8e44ad;box-shadow:0 8px 0 #4a235a}
+  .puzzle-card{border-color:#27ae60;box-shadow:0 8px 0 #145a32}
+  .choice-title,.enemy-title,.puzzle-title{font-size:clamp(15px,3vmin,22px);font-weight:bold;color:#c0392b;margin-bottom:10px}
+  .enemy-title{color:#8e44ad}
+  .puzzle-title{color:#1e8449}
+  .enemy-desc,.puzzle-desc{font-size:clamp(12px,2.4vmin,16px);color:#2c3e50;font-weight:bold;margin-bottom:10px}
+  .choice-row,.enemy-word-row,.puzzle-row{display:flex;justify-content:center;gap:clamp(8px,2.5vmin,16px);flex-wrap:wrap;margin:8px 0}
+  .choice-opt,.enemy-opt,.puzzle-opt{width:clamp(96px,24vmin,150px);padding:clamp(8px,2vmin,14px) 8px;border-radius:16px;border:3px solid #f1c40f;background:#fff;cursor:pointer;transition:transform .2s,box-shadow .2s;box-shadow:0 6px 0 #b7950b;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .enemy-opt{border-color:#9b59b6;box-shadow:0 6px 0 #6c3483}
+  .puzzle-opt{border-color:#2ecc71;box-shadow:0 6px 0 #1e8449}
+  .choice-opt:active,.enemy-opt:active,.puzzle-opt:active{transform:translateY(3px);box-shadow:0 2px 0 #b7950b}
+  .choice-opt .opt-emoji,.enemy-opt .opt-emoji,.puzzle-opt .opt-emoji{font-size:clamp(32px,8vmin,56px);line-height:1}
+  .choice-opt .opt-label,.enemy-opt .opt-label,.puzzle-opt .opt-label{font-weight:bold;font-size:clamp(12px,2.6vmin,17px);color:#2c3e50;letter-spacing:1px}
+  .fly-left{animation:flyLeft .65s forwards cubic-bezier(.4,0,.2,1)}
+  @keyframes flyLeft{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(-260px,-40px) scale(.3);opacity:0}}
+
+  .step-badge{display:inline-block;background:#e67e22;color:#fff;padding:3px 12px;border-radius:20px;font-size:clamp(11px,2.2vmin,14px);font-weight:bold;margin-bottom:8px}
+  .step-badge.final{background:#8e44ad}
+  .step-badge.enemy{background:#c0392b}
+  .spell-emoji{font-size:clamp(36px,9vmin,68px);line-height:1;margin-bottom:4px}
+  .spell-hint{font-size:clamp(12px,2.6vmin,18px);color:#2c3e50;font-weight:bold;margin-bottom:10px}
+  .slots{display:flex;justify-content:center;gap:clamp(4px,1.2vmin,7px);margin:8px 0;flex-wrap:wrap}
+  .slot{width:clamp(26px,7vmin,48px);height:clamp(30px,8vmin,54px);background:#fff;border:3px dashed #7f8fa6;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:clamp(15px,5vmin,28px);font-weight:bold;color:#2c3e50}
+  .slot.filled{border-style:solid;border-color:#2980b9;background:#d6eaf8}
+  .slot.wrong{border-color:#e74c3c;background:#fadbd8;animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+  .tiles{display:flex;justify-content:center;gap:clamp(4px,1.2vmin,7px);flex-wrap:wrap;margin:8px 0}
+  .tile{width:clamp(28px,7.5vmin,48px);height:clamp(28px,7.5vmin,48px);border:0;border-radius:10px;background:#f1c40f;color:#2c3e50;font-size:clamp(15px,4.5vmin,26px);font-weight:bold;box-shadow:0 4px 0 #b7950b;cursor:pointer;font-family:inherit}
+  .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #b7950b}
+  .tile:disabled{background:#bdc3c7;box-shadow:0 4px 0 #7f8c8d;color:#7f8c8d;cursor:default}
+
+  .spell-actions{display:flex;justify-content:center;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:10px;padding:9px 18px;font-weight:bold;font-family:inherit;font-size:clamp(12px,2.4vmin,16px);cursor:pointer;box-shadow:0 4px 0 #0006}
+  .btn-orange{background:#e67e22;color:#fff;box-shadow:0 4px 0 #a04000}
+  .btn-blue{background:#2980b9;color:#fff;box-shadow:0 4px 0 #1a5276}
+  .btn-purple{background:#8e44ad;color:#fff;box-shadow:0 4px 0 #4a235a}
+  .btn-green{background:#27ae60;color:#fff;box-shadow:0 4px 0 #145a32}
+  .btn:disabled{background:#95a5a6;color:#ecf0f1;box-shadow:0 4px 0 #7f8c8d;cursor:default;opacity:0.85}
+  .btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #0006}
+  .feedback{min-height:22px;font-weight:bold;font-size:clamp(13px,2.8vmin,20px);margin-top:6px}
+
+  .hint-coin-box{
+    display:inline-flex;align-items:center;gap:4px;
+    background:#3d2c00;color:#ffd700;
+    padding:6px 10px;border-radius:10px;
+    border:2px solid #f1c40f;font-weight:bold;
+    font-size:clamp(13px,2.6vmin,17px);
+  }
+  .hint-coin-box.low{border-color:#e74c3c;color:#ff7675}
+
+  #touch-ctrls{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:6}
+  .tgroup{display:flex;gap:10px;pointer-events:auto}
+  .tbtn{width:clamp(52px,12vmin,72px);height:clamp(52px,12vmin,72px);border-radius:50%;border:3px solid #fff8;background:#0008;color:#fff;font-size:clamp(22px,5.5vmin,32px);font-weight:bold;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(2px)}
+  .tbtn:active{background:#ffd70088;transform:scale(.92)}
+
+  #level-toast{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%) scale(.8);background:#000d;color:#ffd700;font-size:clamp(20px,5vmin,40px);font-weight:bold;padding:14px 28px;border-radius:18px;border:3px solid #ffd700;text-align:center;pointer-events:none;opacity:0;transition:all .35s cubic-bezier(.34,1.56,.64,1);z-index:15;text-shadow:2px 2px 0 #000;max-width:88vw}
+  #level-toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+  .screen{position:absolute;inset:0;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:20px;z-index:20}
+  .screen h1{font-size:clamp(24px,6vmin,54px);margin:0 0 10px;color:#ffd700;text-shadow:3px 3px 0 #c0392b}
+  .screen p{font-size:clamp(13px,2.6vmin,18px);max-width:560px;line-height:1.5;margin:4px 0 16px}
+  .big-btn{font-size:clamp(16px,3.5vmin,22px);padding:12px 28px;border-radius:12px;border:0;background:#27ae60;color:#fff;font-weight:bold;font-family:inherit;cursor:pointer;box-shadow:0 6px 0 #145a32}
+  .big-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #145a32}
+  .hidden{display:none!important}
+
+  @media (orientation:landscape) and (max-height:520px){
+    .spell-card,.choice-card,.enemy-card,.puzzle-card{padding:8px 16px;max-width:88vw}
+    .spell-emoji{font-size:38px;margin:0}
+    .spell-hint{font-size:12px;margin-bottom:4px}
+    .slot{width:28px;height:34px;font-size:17px}
+    .tile{width:30px;height:30px;font-size:16px}
+    .spell-actions{margin-top:4px}
+    #craft-banner-left,#materials-rail{top:38px}
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="cv"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">🏰 <span id="lvl-num">1</span>/8</div>
+    <div class="hud-box">⭐ <span id="stars">0</span></div>
+    <div class="hud-box coins">🪙 <span id="coins">20</span></div>
+  </div>
+
+  <div id="health-wrap">
+    <div id="health-bar">
+      <div id="health-fill"></div>
+      <div id="health-label">❤️ <span id="health-pct">100%</span></div>
+    </div>
+  </div>
+
+  <div id="craft-banner-left">
+    <div class="left-emoji" id="chosen-emoji">🌉</div>
+    <div class="left-label" id="chosen-label">BRIDGE</div>
+  </div>
+
+  <div id="materials-rail">
+    <div class="mat-slot" id="mat-slot-0"><span class="mat-emoji"></span><span class="mat-word"></span></div>
+    <div class="mat-slot" id="mat-slot-1"><span class="mat-emoji"></span><span class="mat-word"></span></div>
+    <div class="mat-slot" id="mat-slot-2"><span class="mat-emoji"></span><span class="mat-word"></span></div>
+  </div>
+
+  <div id="touch-ctrls">
+    <div class="tgroup">
+      <button class="tbtn" id="btn-left">◀</button>
+      <button class="tbtn" id="btn-right">▶</button>
+    </div>
+    <div class="tgroup">
+      <button class="tbtn" id="btn-jump">⤒</button>
+    </div>
+  </div>
+
+  <div id="level-toast"></div>
+
+  <div id="choice-modal">
+    <div class="choice-card">
+      <div class="choice-title" id="choice-title">What should we build?</div>
+      <div class="choice-row" id="choice-row"></div>
+    </div>
+  </div>
+
+  <div id="enemy-modal">
+    <div class="enemy-card">
+      <div class="enemy-title" id="enemy-title">Enemy Incoming!</div>
+      <div class="enemy-desc" id="enemy-desc">Choose a word to protect yourself!</div>
+      <div class="enemy-word-row" id="enemy-word-row"></div>
+    </div>
+  </div>
+
+  <div id="spell-modal">
+    <div class="spell-card">
+      <div class="step-badge" id="step-badge">STEP 1 of 4</div>
+      <div class="spell-emoji" id="spell-emoji">🪵</div>
+      <div class="spell-hint" id="spell-hint">Spell the material!</div>
+      <div class="slots" id="slots"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="spell-actions">
+        <span class="hint-coin-box" id="hint-coin-box">🪙 <span id="modal-coins">20</span></span>
+        <button class="btn btn-blue" id="btn-hear">🔊 Hear Hint (-1 🪙)</button>
+        <button class="btn btn-orange" id="btn-clear">🔄 Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="puzzle-modal">
+    <div class="puzzle-card">
+      <div class="puzzle-title" id="puzzle-title">Bonus Coin Puzzle!</div>
+      <div class="puzzle-desc" id="puzzle-desc">Solve this to earn +5 gold coins!</div>
+      <div class="puzzle-row" id="puzzle-row"></div>
+      <div class="feedback" id="puzzle-feedback"></div>
+      <div class="spell-actions" style="margin-top:12px">
+        <button class="btn btn-green" id="btn-puzzle-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="start-screen">
+    <h1>🍄 SpellCraft Adventure</h1>
+    <p>Build items by spelling materials! Defeat enemies (+5 🪙) or jump them (+1 🪙). Use hints for -1 🪙 each — solve bonus puzzles if you run low! Each wrong spelling costs 20% ❤️.</p>
+    <button class="big-btn" id="btn-start">▶ START ADVENTURE</button>
+  </div>
+
+  <div class="screen hidden" id="win-screen">
+    <h1>🏆 You Saved the Kingdom!</h1>
+    <p id="win-stats"></p>
+    <button class="big-btn" id="btn-again">🔁 PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const WORLD_W = 960, WORLD_H = 600;
+let W = WORLD_W, H = WORLD_H, GROUND_Y = H - 90;
+let viewScale = 1, viewOffsetX = 0;
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = window.innerWidth, cssH = window.innerHeight;
+  cv.width = Math.round(cssW * dpr);
+  cv.height = Math.round(cssH * dpr);
+  cv.style.width = cssW + 'px';
+  cv.style.height = cssH + 'px';
+
+  const worldAspect = WORLD_W / WORLD_H;
+  const screenAspect = cssW / cssH;
+
+  viewScale = cssH / WORLD_H;
+  if (screenAspect >= worldAspect) {
+    viewOffsetX = (cssW - WORLD_W * viewScale) / 2;
+    W = WORLD_W;
+  } else {
+    viewOffsetX = 0;
+    const minVisibleW = 560;
+    W = Math.min(WORLD_W, Math.max(minVisibleW, cssW / viewScale));
+  }
+  H = WORLD_H;
+  GROUND_Y = H - 90;
+}
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
+resizeCanvas();
+
+const state = {
+  running: false, level: 0, health: 100, stars: 0, coins: 20, cameraX: 0,
+  keys: { left: false, right: false, jump: false },
+  particles: [], floaters: [], time: 0, advancing: false, modalOpen: false
+};
+
+const hero = {
+  x: 80, y: GROUND_Y - 60, w: 40, h: 60,
+  vx: 0, vy: 0, onGround: true, facing: 1, animT: 0, invuln: 0, invincible: 0
+};
+
+/* ============================================================
+   KID-FRIENDLY BONUS WORD PUZZLES (age ~6)
+   ============================================================ */
+const BONUS_PUZZLES = [
+  { type:'rhyme', prompt:'Which word rhymes with CAT?', emoji:'🐱',
+    options:[{label:'HAT', emoji:'🎩', correct:true},{label:'DOG', emoji:'🐶'},{label:'SUN', emoji:'☀️'}] },
+  { type:'firstLetter', prompt:'Which letter starts the word "AT"? Look at 🐱!', emoji:'🐱',
+    options:[{label:'C', correct:true},{label:'D'},{label:'S'}] },
+  { type:'spell', prompt:'Spell the word for this animal:', emoji:'🐕',
+    options:[{label:'DOG', correct:true},{label:'CAT'},{label:'COW'}] },
+  { type:'category', prompt:'Which one is a FRUIT?', emoji:'🍎',
+    options:[{label:'APPLE', emoji:'🍎', correct:true},{label:'CAR', emoji:'🚗'},{label:'CAT', emoji:'🐱'}] },
+  { type:'firstSound', prompt:'Which word starts with the /b/ sound?', emoji:'🐝',
+    options:[{label:'BEE', emoji:'🐝', correct:true},{label:'APPLE', emoji:'🍎'},{label:'CAT', emoji:'🐱'}] },
+  { type:'rhyme', prompt:'Which word rhymes with SUN?', emoji:'☀️',
+    options:[{label:'RUN', emoji:'🏃', correct:true},{label:'CAT', emoji:'🐱'},{label:'BED', emoji:'🛏️'}] },
+  { type:'spell', prompt:'Spell the word for this fruit:', emoji:'🍎',
+    options:[{label:'APPLE', correct:true},{label:'BALL'},{label:'ANT'}] },
+  { type:'firstLetter', prompt:'Which letter starts the word "UN"?', emoji:'🏃',
+    options:[{label:'R', correct:true},{label:'S'},{label:'T'}] },
+  { type:'category', prompt:'Which one is an ANIMAL?', emoji:'🐶',
+    options:[{label:'DOG', emoji:'🐶', correct:true},{label:'CHAIR', emoji:'🪑'},{label:'APPLE', emoji:'🍎'}] },
+  { type:'rhyme', prompt:'Which word rhymes with BED?', emoji:'🛏️',
+    options:[{label:'RED', emoji:'🔴', correct:true},{label:'SUN', emoji:'☀️'},{label:'DOG', emoji:'🐶'}] },
+  { type:'firstSound', prompt:'Which word starts with the /m/ sound?', emoji:'🐒',
+    options:[{label:'MOON', emoji:'🌙', correct:true},{label:'CAR', emoji:'🚗'},{label:'HAT', emoji:'🎩'}] },
+  { type:'spell', prompt:'Spell the word for this pet:', emoji:'🐱',
+    options:[{label:'CAT', correct:true},{label:'CAR'},{label:'CUP'}] },
+  { type:'firstLetter', prompt:'Which letter starts the word "AT"?', emoji:'🎩',
+    options:[{label:'H', correct:true},{label:'C'},{label:'B'}] },
+  { type:'category', prompt:'Which one is a COLOR?', emoji:'🔴',
+    options:[{label:'RED', emoji:'🔴', correct:true},{label:'DOG', emoji:'🐶'},{label:'TABLE', emoji:'🪑'}] },
+  { type:'rhyme', prompt:'Which word rhymes with DOG?', emoji:'🐶',
+    options:[{label:'LOG', emoji:'🪵', correct:true},{label:'CAT', emoji:'🐱'},{label:'PEN', emoji:'🖊️'}] },
+  { type:'firstSound', prompt:'Which word starts with the /s/ sound?', emoji:'☀️',
+    options:[{label:'SUN', emoji:'☀️', correct:true},{label:'BEE', emoji:'🐝'},{label:'DOG', emoji:'🐶'}] },
+  { type:'spell', prompt:'Spell the word for this thing:', emoji:'☀️',
+    options:[{label:'SUN', correct:true},{label:'BUS'},{label:'CUP'}] },
+  { type:'firstLetter', prompt:'Which letter starts the word "OG"?', emoji:'🐶',
+    options:[{label:'D', correct:true},{label:'B'},{label:'H'}] },
+  { type:'category', prompt:'Which one do you DRINK?', emoji:'🥛',
+    options:[{label:'MILK', emoji:'🥛', correct:true},{label:'SHOE', emoji:'👟'},{label:'BOOK', emoji:'📘'}] },
+  { type:'rhyme', prompt:'Which word rhymes with PIG?', emoji:'🐷',
+    options:[{label:'BIG', emoji:'🐘', correct:true},{label:'CAR', emoji:'🚗'},{label:'SUN', emoji:'☀️'}] },
+  { type:'firstSound', prompt:'Which word starts with the /p/ sound?', emoji:'🐷',
+    options:[{label:'PIG', emoji:'🐷', correct:true},{label:'DOG', emoji:'🐶'},{label:'CAT', emoji:'🐱'}] },
+  { type:'spell', prompt:'Spell the word for this color:', emoji:'🔴',
+    options:[{label:'RED', correct:true},{label:'BED'},{label:'TED'}] },
+  { type:'firstLetter', prompt:'Which letter starts the word "UN"?', emoji:'☀️',
+    options:[{label:'S', correct:true},{label:'C'},{label:'P'}] },
+  { type:'category', prompt:'Which one do you READ?', emoji:'📘',
+    options:[{label:'BOOK', emoji:'📘', correct:true},{label:'FORK', emoji:'🍴'},{label:'SHOE', emoji:'👟'}] }
+];
+
+let activePuzzle = null;
+
+const ENEMY_POOL = [
+  { name: "Spiky Critter", emoji: "🦔", color: "#8e44ad", words: [
+      { word: "JUMP", emoji: "🌀", hint: "Springboard bounce!", effect: "spring" },
+      { word: "BOOT", emoji: "🥾", hint: "Giant stomping shoe!", effect: "boot" }
+  ]},
+  { name: "Icy Snowman", emoji: "⛄", color: "#3498db", words: [
+      { word: "FIRE", emoji: "🔥", hint: "Retro fire flower!", effect: "fire" },
+      { word: "STAR", emoji: "⭐", hint: "Rainbow invincibility!", effect: "star" }
+  ]},
+  { name: "Grumpy Monster", emoji: "👹", color: "#c0392b", words: [
+      { word: "CAKE", emoji: "🍰", hint: "Tasty treat distraction!", effect: "cake" },
+      { word: "PIE", emoji: "🥧", hint: "Silly pie distraction!", effect: "pie" }
+  ]},
+  { name: "Guard Beast", emoji: "🦁", color: "#e67e22", words: [
+      { word: "BED", emoji: "🛏️", hint: "Cozy sleep pillow!", effect: "bed" },
+      { word: "SONG", emoji: "🎵", hint: "Lullaby music note!", effect: "song" }
+  ]},
+  { name: "Mini Dragon", emoji: "🐉", color: "#27ae60", words: [
+      { word: "FROG", emoji: "🐸", hint: "Turn it into a frog!", effect: "frog" },
+      { word: "DUCK", emoji: "🦆", hint: "Turn it into a duck!", effect: "duck" }
+  ]},
+  { name: "Sneaky Ghost", emoji: "👻", color: "#95a5a6", words: [
+      { word: "LAMP", emoji: "🪔", hint: "Light up the room!", effect: "lamp" },
+      { word: "SUN", emoji: "☀️", hint: "Bright sunshine!", effect: "sun" },
+      { word: "STAR", emoji: "⭐", hint: "Twinkle star light!", effect: "star" }
+  ]},
+  { name: "Hungry Dino", emoji: "🦖", color: "#16a085", words: [
+      { word: "FISH", emoji: "🐟", hint: "Yummy fish snack!", effect: "fish" },
+      { word: "MEAT", emoji: "🍖", hint: "Big meat feast!", effect: "meat" },
+      { word: "CORN", emoji: "🌽", hint: "Sweet corn cob!", effect: "corn" }
+  ]}
+];
+
+const LEVELS = [
+  { name: "Grassland River", theme: "grass", length: 2000, obstacleX: 620, enemyCount: 2,
+    obstaclePrompt: "A wide river blocks the path! Build something to cross it.",
+    choiceTitle: "What should we build to cross the river?",
+    intro: "A wide river blocks the path!",
+    options: [
+      { word: "BRIDGE", emoji: "🌉", hint: "A flat structure to walk across.",
+        materials: [
+          { word: "WOOD", emoji: "🪵", hint: "Material from trees!" },
+          { word: "NAIL", emoji: "🔩", hint: "Small metal spike!" },
+          { word: "HAMMER", emoji: "🔨", hint: "Tool to hit nails!" }
+        ] },
+      { word: "BOAT", emoji: "⛵", hint: "A floating vessel to sail across.",
+        materials: [
+          { word: "WOOD", emoji: "🪵", hint: "Material from trees!" },
+          { word: "SAIL", emoji: "⛵", hint: "Cloth to catch the wind!" },
+          { word: "ROPE", emoji: "🪢", hint: "Twisted fibers to tie!" }
+        ] }
+    ]
+  },
+  { name: "Tall Cliff", theme: "grass", length: 2000, obstacleX: 640, enemyCount: 3,
+    obstaclePrompt: "A tall cliff is too high to jump! Build something to climb.",
+    choiceTitle: "What should we build to climb?",
+    intro: "A tall cliff blocks the path!",
+    options: [
+      { word: "LADDER", emoji: "🪜", hint: "Steps to climb up.",
+        materials: [
+          { word: "WOOD", emoji: "🪵", hint: "Material from trees!" },
+          { word: "ROPE", emoji: "🪢", hint: "Twisted fibers!" },
+          { word: "NAIL", emoji: "🔩", hint: "Small metal spike!" }
+        ] },
+      { word: "ROPE", emoji: "🪢", hint: "A long line to swing or climb.",
+        materials: [
+          { word: "FIBER", emoji: "🌾", hint: "Plant strands!" },
+          { word: "TWIST", emoji: "🌀", hint: "Turn it together!" },
+          { word: "KNOT", emoji: "🪢", hint: "Tie it secure!" }
+        ] }
+    ]
+  },
+  { name: "Dark Cave", theme: "cave", length: 2100, obstacleX: 660, enemyCount: 4,
+    obstaclePrompt: "It is pitch black! Build something to bring light.",
+    choiceTitle: "What should we build to light the cave?",
+    intro: "A dark cave! You need light.",
+    options: [
+      { word: "TORCH", emoji: "🔥", hint: "A handheld flame.",
+        materials: [
+          { word: "STICK", emoji: "🪵", hint: "A piece of wood!" },
+          { word: "CLOTH", emoji: "🧻", hint: "Fabric for the head!" },
+          { word: "FIRE", emoji: "🔥", hint: "To make it burn!" }
+        ] },
+      { word: "LAMP", emoji: "🪔", hint: "A glass lantern with oil.",
+        materials: [
+          { word: "GLASS", emoji: "🫙", hint: "Clear container!" },
+          { word: "OIL", emoji: "🛢️", hint: "Fuel to burn!" },
+          { word: "WICK", emoji: "🧵", hint: "String to light!" }
+        ] }
+    ]
+  },
+  { name: "Deep Chasm", theme: "cave", length: 2100, obstacleX: 680, enemyCount: 5,
+    obstaclePrompt: "A deep chasm is ahead! Build something to get across.",
+    choiceTitle: "How should we cross the chasm?",
+    intro: "A deep chasm ahead!",
+    options: [
+      { word: "ROPE", emoji: "🪢", hint: "A long line to swing across.",
+        materials: [
+          { word: "FIBER", emoji: "🌾", hint: "Plant strands!" },
+          { word: "TWIST", emoji: "🌀", hint: "Turn it together!" },
+          { word: "KNOT", emoji: "🪢", hint: "Tie it secure!" }
+        ] },
+      { word: "ZIPLINE", emoji: "🪢", hint: "A wire to slide down.",
+        materials: [
+          { word: "CABLE", emoji: "🔗", hint: "Strong metal wire!" },
+          { word: "PULLEY", emoji: "⚙️", hint: "Wheel to slide!" },
+          { word: "HARNESS", emoji: "🎗️", hint: "Straps to hold on!" }
+        ] }
+    ]
+  },
+  { name: "Sky Gap", theme: "sky", length: 2200, obstacleX: 650, enemyCount: 6,
+    obstaclePrompt: "The cloud stairs are too high! Build something to float up.",
+    choiceTitle: "What should we build to float up?",
+    intro: "Too high to reach the cloud stairs!",
+    options: [
+      { word: "BALLOON", emoji: "🎈", hint: "Fill with air to float.",
+        materials: [
+          { word: "RUBBER", emoji: "🧴", hint: "Stretchy stuff!" },
+          { word: "AIR", emoji: "💨", hint: "Fill it up!" },
+          { word: "STRING", emoji: "🧵", hint: "To hold it down!" }
+        ] },
+      { word: "HELICOPTER", emoji: "🚁", hint: "Rotors to fly up.",
+        materials: [
+          { word: "ROTOR", emoji: "🌀", hint: "Spinning blades!" },
+          { word: "ENGINE", emoji: "⚙️", hint: "Motor to spin!" },
+          { word: "METAL", emoji: "🔩", hint: "Strong body!" }
+        ] }
+    ]
+  },
+  { name: "Floating Island", theme: "sky", length: 2200, obstacleX: 670, enemyCount: 7,
+    obstaclePrompt: "An island floats out of reach! Build something to fly.",
+    choiceTitle: "What should we build to fly?",
+    intro: "An island floats out of reach!",
+    options: [
+      { word: "WINGS", emoji: "🪽", hint: "Flap to fly through air.",
+        materials: [
+          { word: "FEATHER", emoji: "🪶", hint: "From a bird!" },
+          { word: "WAX", emoji: "🕯️", hint: "Sticky melter!" },
+          { word: "STRAP", emoji: "🎗️", hint: "To wear them!" }
+        ] },
+      { word: "GLIDER", emoji: "🪂", hint: "A wing to glide down.",
+        materials: [
+          { word: "FABRIC", emoji: "🧵", hint: "Cloth wing!" },
+          { word: "FRAME", emoji: "🪵", hint: "Wooden structure!" },
+          { word: "CABLE", emoji: "🔗", hint: "Strong wire!" }
+        ] }
+    ]
+  },
+  { name: "Castle Gate", theme: "castle", length: 2300, obstacleX: 690, enemyCount: 8,
+    obstaclePrompt: "The castle gate is locked tight! Build something to open it.",
+    choiceTitle: "How should we open the gate?",
+    intro: "The castle gate is locked!",
+    options: [
+      { word: "KEY", emoji: "🗝️", hint: "A metal shape to unlock.",
+        materials: [
+          { word: "IRON", emoji: "⛓️", hint: "Strong grey metal!" },
+          { word: "MOLD", emoji: "🧱", hint: "Shape the metal!" },
+          { word: "FILE", emoji: "🪚", hint: "Smooth the edges!" }
+        ] },
+      { word: "AXE", emoji: "🪓", hint: "Chop through the wood.",
+        materials: [
+          { word: "STEEL", emoji: "🔩", hint: "Sharp metal blade!" },
+          { word: "WOOD", emoji: "🪵", hint: "Handle from tree!" },
+          { word: "LEATHER", emoji: "🟫", hint: "Grip wrap!" }
+        ] }
+    ]
+  },
+  { name: "Boss Dragon", theme: "castle", length: 2300, obstacleX: 720, enemyCount: 9,
+    obstaclePrompt: "A giant Dragon guards the treasure! Build something to defeat it.",
+    choiceTitle: "What should we build to defeat the Dragon?",
+    intro: "A giant Dragon blocks the way!",
+    options: [
+      { word: "SWORD", emoji: "⚔️", hint: "A sharp blade for battle.",
+        materials: [
+          { word: "STEEL", emoji: "🔩", hint: "Super strong metal!" },
+          { word: "FORGE", emoji: "🏭", hint: "Hot fire workshop!" },
+          { word: "HAMMER", emoji: "🔨", hint: "To shape the blade!" }
+        ] },
+      { word: "BOW", emoji: "🏹", hint: "Shoot arrows from afar.",
+        materials: [
+          { word: "WOOD", emoji: "🪵", hint: "Flexible branch!" },
+          { word: "STRING", emoji: "🧵", hint: "Bowstring!" },
+          { word: "ARROW", emoji: "🏹", hint: "Pointed projectile!" }
+        ] }
+    ]
+  }
+];
+
+let level = null, solved = false, summonAnim = 0, chosenOption = null, recipeStep = 0, craftingStarted = false;
+
+let enemies = [];
+let activeEnemy = null;
+let enemySpawnTimer = 0;
+let enemiesSpawnedThisLevel = 0;
+let enemyDefeatedEffect = null;
+
+let audioCtx = null;
+function initAudio(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); }
+function beep(freq,dur,type='square',vol=0.08){
+  initAudio();
+  try{
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type;o.frequency.value=freq;
+    g.gain.setValueAtTime(vol,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+    o.connect(g);g.connect(audioCtx.destination);
+    o.start();o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function sfxJump(){ beep(320,0.08); setTimeout(()=>beep(520,0.1),40); }
+function sfxClick(){ beep(600,0.05,'square',0.05); }
+function sfxCorrect(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.12),i*90)); }
+function sfxWrong(){ beep(200,0.15,'sawtooth'); setTimeout(()=>beep(150,0.2,'sawtooth'),120); }
+function sfxWin(){ [523,659,784,1047,1319,1568].forEach((f,i)=>setTimeout(()=>beep(f,0.15),i*100)); }
+function sfxChoose(){ beep(700,0.1,'triangle'); setTimeout(()=>beep(950,0.15,'triangle'),80); }
+function sfxPop(){ beep(880,0.07,'sine',0.09); setTimeout(()=>beep(1320,0.09,'sine',0.08),50); }
+function sfxAlarm(){ beep(440,0.1,'sawtooth',0.1); setTimeout(()=>beep(330,0.15,'sawtooth',0.1),110); }
+function sfxCoinBig(){ [988,1175,1568].forEach((f,i)=>setTimeout(()=>beep(f,0.12,'triangle',0.11),i*70)); }
+function sfxCoinSmall(){ beep(1047,0.07,'triangle',0.09); setTimeout(()=>beep(1319,0.09,'triangle',0.08),50); }
+function sfxCoinSpend(){ beep(700,0.08,'sine',0.08); setTimeout(()=>beep(500,0.1,'sine',0.07),60); }
+function speak(text, rate=0.95){
+  if(!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='en-US'; u.rate=rate; u.pitch=1.2;
+  speechSynthesis.speak(u);
+}
+
+function showChosenItem(opt){
+  document.getElementById('chosen-emoji').textContent = opt.emoji;
+  document.getElementById('chosen-label').textContent = opt.word;
+  document.getElementById('craft-banner-left').classList.add('show');
+}
+function setMaterialSlot(idx, mat){
+  const slot = document.getElementById('mat-slot-' + idx);
+  slot.querySelector('.mat-emoji').textContent = mat.emoji;
+  slot.querySelector('.mat-word').textContent = mat.word;
+  slot.classList.add('show');
+  setTimeout(()=>slot.classList.add('done'), 150);
+}
+function resetPersistentSlots(){
+  document.getElementById('craft-banner-left').classList.remove('show');
+  for(let i=0;i<3;i++){
+    const s = document.getElementById('mat-slot-' + i);
+    s.classList.remove('show','done');
+    s.querySelector('.mat-emoji').textContent = '';
+    s.querySelector('.mat-word').textContent = '';
+  }
+}
+function showToast(text, duration=1400){
+  const t = document.getElementById('level-toast');
+  t.textContent = text;
+  t.classList.add('show');
+  if(duration > 0) setTimeout(()=>t.classList.remove('show'), duration);
+}
+function hideToast(){ document.getElementById('level-toast').classList.remove('show'); }
+
+/* ---------- COINS ---------- */
+function awardCoins(amount){
+  state.coins += amount;
+  updateHUD();
+  updateHintButtonState();
+  spawnCoinPopup(hero.x + hero.w/2, hero.y - 30, '+' + amount + ' 🪙', amount >= 5 ? '#ffd700' : '#ffeaa7');
+  if (amount >= 5){
+    sfxCoinBig();
+  } else {
+    sfxCoinSmall();
+  }
+  spawnCoinSparks(hero.x + hero.w/2, hero.y - 10, amount >= 5 ? 10 : 4);
+}
+
+function spendCoin(){
+  if (state.coins <= 0) return false;
+  state.coins -= 1;
+  updateHUD();
+  updateHintButtonState();
+  sfxCoinSpend();
+  return true;
+}
+
+function spawnCoinPopup(x, y, text, color){
+  state.floaters.push({
+    x, y, text, color,
+    life: 80, maxLife: 80,
+    isCoin: true
+  });
+}
+function spawnCoinSparks(x, y, n){
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp - 1.5,
+      life: 45, maxLife: 45,
+      color: i % 2 === 0 ? '#ffd700' : '#ffeaa7',
+      size: 4 + Math.random() * 3,
+      star: false
+    });
+  }
+}
+
+/* ---------- HINT BUTTON STATE ---------- */
+function updateHintButtonState(){
+  const btn = document.getElementById('btn-hear');
+  const modalCoins = document.getElementById('modal-coins');
+  const coinBox = document.getElementById('hint-coin-box');
+  if (modalCoins) modalCoins.textContent = state.coins;
+  if (coinBox){
+    coinBox.classList.toggle('low', state.coins <= 0);
+  }
+  if (!btn) return;
+  if (state.coins > 0){
+    btn.disabled = false;
+    btn.textContent = '🔊 Hear Hint (-1 🪙)';
+  } else {
+    btn.disabled = true;
+    btn.textContent = '🪙 Get more gold coin';
+    btn.disabled = false;
+    btn.classList.remove('btn-blue');
+    btn.classList.add('btn-green');
+    btn.textContent = '🪙 Get more gold coin';
+  }
+  if (state.coins > 0){
+    btn.classList.remove('btn-green');
+    btn.classList.add('btn-blue');
+  }
+}
+
+/* ---------- CHOICE MODAL ---------- */
+function openChoiceModal(){
+  state.modalOpen = true;
+  const modal=document.getElementById('choice-modal');
+  document.getElementById('choice-title').textContent=level.choiceTitle;
+  const row=document.getElementById('choice-row'); row.innerHTML='';
+  level.options.forEach((opt,idx)=>{
+    const btn=document.createElement('button'); btn.className='choice-opt';
+    btn.innerHTML='<div class="opt-emoji">'+opt.emoji+'</div><div class="opt-label">'+opt.word+'</div>';
+    btn.onclick=()=>chooseOption(idx,btn); row.appendChild(btn);
+  });
+  modal.classList.add('show');
+  setTimeout(()=>speak(level.obstaclePrompt),250);
+}
+function chooseOption(idx,btn){
+  sfxChoose();
+  const opt=level.options[idx];
+  btn.classList.add('fly-left');
+  speak('Great choice! ' + opt.word + '! Let us gather 3 materials to build the ' + opt.word.toLowerCase() + '.');
+  showChosenItem(opt);
+  setTimeout(()=>{
+    document.getElementById('choice-modal').classList.remove('show');
+    state.modalOpen = false;
+    chosenOption=opt; recipeStep=0; showCurrentSpellStep();
+  },680);
+}
+
+/* ---------- ENEMY MODAL ---------- */
+function openEnemyModal(enemyDef){
+  state.modalOpen = true;
+  activeEnemy = enemyDef;
+  const modal = document.getElementById('enemy-modal');
+  document.getElementById('enemy-title').textContent = enemyDef.name + ' Blocks You!';
+  document.getElementById('enemy-desc').textContent = 'Spell a word to defeat it and earn +5 🪙!';
+  const row = document.getElementById('enemy-word-row');
+  row.innerHTML = '';
+  enemyDef.words.forEach((w, idx)=>{
+    const btn = document.createElement('button');
+    btn.className = 'enemy-opt';
+    btn.innerHTML = '<div class="opt-emoji">'+w.emoji+'</div><div class="opt-label">'+w.word+'</div>';
+    btn.onclick = () => chooseEnemyWord(w, btn);
+    row.appendChild(btn);
+  });
+  modal.classList.add('show');
+  sfxAlarm();
+  setTimeout(()=>speak(enemyDef.name + '! Choose a word to stop it!'), 250);
+}
+function chooseEnemyWord(w, btn){
+  sfxChoose();
+  btn.classList.add('fly-left');
+  speak(w.word + '! ' + w.hint);
+  setTimeout(()=>{
+    document.getElementById('enemy-modal').classList.remove('show');
+    state.modalOpen = false;
+    showEnemySpellStep(w);
+  }, 650);
+}
+
+/* ---------- SPELL MODAL ---------- */
+let activeWord='', guess=[], tiles=[], spellBusy=false, spellContext=null;
+
+function openSpellModal(word,emoji,hint,stepLabel,isFinal,ctxType,payload){
+  activeWord=word; guess=Array(word.length).fill(null); spellBusy=false;
+  spellContext = { type: ctxType, payload };
+  const badge = document.getElementById('step-badge');
+  badge.textContent = stepLabel;
+  badge.classList.remove('final','enemy');
+  if (isFinal === 'final') badge.classList.add('final');
+  if (ctxType === 'enemy') badge.classList.add('enemy');
+  document.getElementById('spell-emoji').textContent=emoji;
+  document.getElementById('spell-hint').textContent=hint;
+  document.getElementById('feedback').textContent='';
+  document.getElementById('feedback').style.color='#2c3e50';
+  const chars=word.split(''), abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  while(chars.length<word.length+2) chars.push(abc[Math.floor(Math.random()*26)]);
+  tiles=shuffle(chars).map((ch,i)=>({char:ch,id:i,used:false}));
+  renderSpellUI();
+  updateHintButtonState();
+  document.getElementById('spell-modal').classList.add('show');
+  state.modalOpen = true;
+  setTimeout(()=>speak(hint.replace(/[^a-zA-Z ]/g,'')),250);
+}
+
+function showCurrentSpellStep(){
+  if(!chosenOption) return;
+  if(recipeStep<chosenOption.materials.length){
+    const m=chosenOption.materials[recipeStep];
+    openSpellModal(m.word,m.emoji,m.hint,'MATERIAL '+(recipeStep+1)+' of '+chosenOption.materials.length,false,'material',{index:recipeStep});
+  }else{
+    openSpellModal(chosenOption.word,chosenOption.emoji,chosenOption.hint,'FINAL BUILD','final','final',{});
+  }
+}
+function showEnemySpellStep(w){
+  openSpellModal(w.word, w.emoji, w.hint, 'ENEMY DEFENSE — +5 🪙', false, 'enemy', { enemyWord: w });
+}
+
+function renderSpellUI(){
+  const slotsEl=document.getElementById('slots'); slotsEl.innerHTML='';
+  guess.forEach((t,i)=>{
+    const d=document.createElement('div'); d.className='slot'+(t?' filled':''); d.textContent=t?t.char:'';
+    d.onclick=()=>removeLetter(i); slotsEl.appendChild(d);
+  });
+  const tilesEl=document.getElementById('tiles'); tilesEl.innerHTML='';
+  tiles.forEach(t=>{
+    const b=document.createElement('button'); b.className='tile'; b.textContent=t.char;
+    b.disabled=t.used||spellBusy; b.onclick=()=>pickLetter(t.id); tilesEl.appendChild(b);
+  });
+}
+function pickLetter(id){
+  if(spellBusy) return;
+  const emptyIdx=guess.indexOf(null); if(emptyIdx<0) return;
+  const tile=tiles.find(t=>t.id===id); if(!tile||tile.used) return;
+  tile.used=true; guess[emptyIdx]=tile; sfxClick(); renderSpellUI();
+  if(!guess.includes(null)) checkSpell();
+}
+function removeLetter(i){ if(spellBusy||!guess[i]) return; guess[i].used=false; guess[i]=null; document.getElementById('feedback').textContent=''; renderSpellUI(); }
+function clearSpell(){ if(spellBusy) return; tiles.forEach(t=>t.used=false); guess.fill(null); document.getElementById('feedback').textContent=''; renderSpellUI(); }
+function checkSpell(){
+  spellBusy=true;
+  const answer=guess.map(t=>t.char).join('');
+  const fb=document.getElementById('feedback');
+  if(answer===activeWord){
+    fb.style.color='#27ae60'; fb.textContent='🎉 Correct!'; sfxCorrect(); speak('Correct! '+activeWord);
+    spawnStars(hero.x+hero.w/2,hero.y,18);
+    setTimeout(()=>{ document.getElementById('spell-modal').classList.remove('show'); state.modalOpen=false; spellBusy=false; onSpellSuccess(); },950);
+  }else{
+    fb.style.color='#e74c3c';
+    fb.textContent='❌ Oops! -20% ❤️';
+    damageHealth(20);
+    document.querySelectorAll('.slot').forEach(s=>s.classList.add('wrong'));
+    setTimeout(()=>{ clearSpell(); spellBusy=false; },900);
+  }
+}
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function onSpellSuccess(){
+  if (spellContext && spellContext.type === 'enemy'){
+    defeatActiveEnemy(spellContext.payload.enemyWord);
+    return;
+  }
+  if (spellContext && spellContext.type === 'material'){
+    const mat = chosenOption.materials[spellContext.payload.index];
+    setMaterialSlot(spellContext.payload.index, mat);
+    sfxPop();
+    recipeStep++;
+    if(recipeStep < chosenOption.materials.length){
+      setTimeout(()=>showCurrentSpellStep(), 420);
+    } else {
+      setTimeout(()=>{
+        const chosenWord = chosenOption.word;
+        speak('Great! You have chosen the correct materials. Now let us make the ' + chosenWord.toLowerCase() + '!');
+        showToast('Now let us make the ' + chosenWord + '!', 1800);
+        setTimeout(()=>{ hideToast(); showCurrentSpellStep(); }, 1850);
+      }, 450);
+    }
+  } else if (spellContext && spellContext.type === 'final'){
+    triggerSummon();
+  }
+}
+
+function triggerSummon(){
+  solved=true; summonAnim=1;
+  const lv=level;
+  spawnStars(lv.obstacleX,GROUND_Y-100,30);
+  spawnFloater(lv.obstacleX,GROUND_Y-160,'+'+chosenOption.word+'!','#ffd700');
+  state.stars++; updateHUD();
+  beep(880,0.15,'triangle',0.1); setTimeout(()=>beep(1175,0.25,'triangle',0.1),150);
+  speak('Amazing! You built the ' + chosenOption.word.toLowerCase() + '! Brace yourself for enemies!');
+  showToast('Built ' + chosenOption.word + '!', 1400);
+  setTimeout(()=>hideToast(), 1400);
+  enemiesSpawnedThisLevel = 0;
+  enemySpawnTimer = 22;
+}
+
+/* ---------- EXPONENTIAL ENEMIES ---------- */
+function pickEnemyDef(){
+  return ENEMY_POOL[Math.floor(Math.random()*ENEMY_POOL.length)];
+}
+function getSpawnDelay(){
+  const base = 42;
+  const spawnFactor = Math.pow(0.82, enemiesSpawnedThisLevel);
+  const levelFactor = Math.pow(0.92, state.level);
+  return Math.max(10, base * spawnFactor * levelFactor);
+}
+function spawnEnemy(){
+  if (!level) return;
+  const def = pickEnemyDef();
+  const enemy = {
+    def,
+    x: hero.x + W * 0.92 + Math.random() * 80,
+    y: GROUND_Y - 46,
+    w: 46, h: 46,
+    vx: -1.8 - state.level * 0.15 - enemiesSpawnedThisLevel * 0.12,
+    resolved: false,
+    passed: false,
+    animT: 0
+  };
+  enemies.push(enemy);
+  enemiesSpawnedThisLevel++;
+  sfxAlarm();
+  if (enemiesSpawnedThisLevel === 1 || enemiesSpawnedThisLevel % 3 === 0) {
+    speak(def.name + ' incoming!');
+  }
+}
+function defeatActiveEnemy(enemyWord){
+  if (!activeEnemy) return;
+  const e = enemies.find(en => !en.resolved) || { x: hero.x + 120, y: GROUND_Y - 46, def: activeEnemy };
+  e.resolved = true;
+  enemyDefeatedEffect = {
+    effect: enemyWord.effect,
+    emoji: enemyWord.emoji,
+    x: e.x, y: e.y, t: 0
+  };
+  spawnStars(e.x, e.y, 22);
+  sfxPop();
+  speak('Awesome! ' + enemyWord.word + '! The ' + activeEnemy.name + ' is defeated! Plus 5 gold coins!');
+  if (enemyWord.effect === 'star') hero.invincible = 180;
+  activeEnemy = null;
+  awardCoins(5);
+}
+function updateEnemies(dt){
+  const targetCount = level ? (level.enemyCount || 1) : 1;
+  if (solved && enemiesSpawnedThisLevel < targetCount && !state.modalOpen){
+    enemySpawnTimer -= dt;
+    if (enemySpawnTimer <= 0){
+      spawnEnemy();
+      enemySpawnTimer = getSpawnDelay();
+    }
+  }
+  for (let i = enemies.length - 1; i >= 0; i--){
+    const e = enemies[i];
+    e.animT += dt * 0.28;
+    if (e.resolved){
+      e.y -= 1.5 * dt; e.x -= 1.0 * dt;
+      if (e.y < -100) enemies.splice(i, 1);
+      continue;
+    }
+    if (state.modalOpen) continue;
+    e.x += e.vx * dt;
+
+    const heroCenterY = hero.y + hero.h/2;
+    const enemyCenterY = e.y + e.h/2;
+    const verticalDist = Math.abs(heroCenterY - enemyCenterY);
+    const horizontalDist = Math.abs((hero.x + hero.w/2) - (e.x + e.w/2));
+    const overlap = horizontalDist < (hero.w/2 + e.w/2 - 6) && verticalDist < (hero.h/2 + e.h/2 - 8);
+
+    if (overlap && !e.resolved && !e.passed){
+      if (hero.invincible > 0){
+        e.passed = true; e.resolved = true;
+        spawnStars(e.x, e.y, 14); sfxPop();
+        awardCoins(5);
+      } else {
+        e.passed = true;
+        openEnemyModal(e.def);
+      }
+    }
+
+    if (e.x + e.w < hero.x - 20){
+      e.passed = true;
+      if (!e.resolved){
+        spawnFloater(hero.x + 60, hero.y - 20, 'NICE JUMP!', '#7dffb3');
+        e.resolved = true;
+        awardCoins(1);
+      }
+    }
+    if (e.x < state.cameraX - 200){
+      enemies.splice(i, 1);
+    }
+  }
+  if (enemyDefeatedEffect){
+    enemyDefeatedEffect.t += dt;
+    if (enemyDefeatedEffect.t > 60) enemyDefeatedEffect = null;
+  }
+}
+function drawEnemies(){
+  enemies.forEach(e => {
+    const sx = e.x - state.cameraX;
+    const sy = e.y + (e.resolved ? 0 : Math.sin(e.animT)*4);
+    if (sx < -100 || sx > W + 100) return;
+    ctx.fillStyle = '#00000040';
+    ctx.beginPath(); ctx.ellipse(sx + e.w/2, GROUND_Y + 2, e.w*0.45, 6, 0, 0, Math.PI*2); ctx.fill();
+    ctx.save();
+    ctx.globalAlpha = e.resolved ? 0.7 : 1;
+    ctx.fillStyle = e.def.color;
+    ctx.fillRect(sx + 6, sy + 10, e.w - 12, e.h - 12);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(sx + 10, sy + 12); ctx.lineTo(sx + 18, sy); ctx.lineTo(sx + 26, sy + 12);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(sx + 24, sy + 12); ctx.lineTo(sx + 32, sy); ctx.lineTo(sx + 40, sy + 12);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(sx + 14, sy + 22, 8, 8);
+    ctx.fillRect(sx + 28, sy + 22, 8, 8);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(sx + 16, sy + 24, 4, 4);
+    ctx.fillRect(sx + 30, sy + 24, 4, 4);
+    ctx.font = '20px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(e.def.emoji, sx + e.w/2, sy + e.h - 4);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  });
+  if (enemyDefeatedEffect){
+    const ef = enemyDefeatedEffect;
+    const sx = ef.x - state.cameraX;
+    const a = Math.max(0, 1 - ef.t / 60);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = '44px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(ef.emoji, sx, ef.y - ef.t * 1.2);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  }
+}
+
+/* ---------- BONUS COIN PUZZLE ---------- */
+function openBonusPuzzle(){
+  state.modalOpen = true;
+  let p;
+  do { p = BONUS_PUZZLES[Math.floor(Math.random()*BONUS_PUZZLES.length)]; }
+  while (BONUS_PUZZLES.length > 1 && activePuzzle && p.prompt === activePuzzle.prompt);
+  activePuzzle = p;
+  document.getElementById('puzzle-title').textContent = '🪙 Bonus Puzzle — Win +5 Coins!';
+  document.getElementById('puzzle-desc').textContent = p.emoji + ' ' + p.prompt;
+  document.getElementById('puzzle-feedback').textContent = '';
+  const row = document.getElementById('puzzle-row');
+  row.innerHTML = '';
+  shuffle(p.options).forEach(opt=>{
+    const btn = document.createElement('button');
+    btn.className = 'puzzle-opt';
+    btn.innerHTML = '<div class="opt-emoji">' + (opt.emoji || '✨') + '</div><div class="opt-label">' + opt.label + '</div>';
+    btn.onclick = () => answerPuzzle(opt, btn);
+    row.appendChild(btn);
+  });
+  document.getElementById('puzzle-modal').classList.add('show');
+  setTimeout(()=>speak(p.prompt), 200);
+}
+
+function answerPuzzle(opt, btn){
+  const fb = document.getElementById('puzzle-feedback');
+  if (opt.correct){
+    sfxCorrect();
+    fb.style.color = '#1e8449';
+    fb.textContent = '🎉 Correct! +5 gold coins and +10% ❤️!';
+    speak('Correct! Plus 5 gold coins and 10 percent health!');
+    awardCoins(5);
+    healHealth(10);
+    setTimeout(()=>{
+      document.getElementById('puzzle-modal').classList.remove('show');
+      state.modalOpen = false;
+      updateHintButtonState();
+    }, 1200);
+  } else {
+    sfxWrong();
+    btn.classList.add('wrong');
+    fb.style.color = '#c0392b';
+    fb.textContent = '❌ Not quite! Try again.';
+    setTimeout(()=>{ btn.classList.remove('wrong'); fb.textContent=''; }, 900);
+  }
+}
+
+/* ---------- LEVEL LOAD / HUD ---------- */
+function loadLevel(idx){
+  state.level=idx; level=LEVELS[idx];
+  solved=false; summonAnim=0; chosenOption=null; recipeStep=0; craftingStarted=false; state.advancing=false;
+  if (idx === 0) { state.health = 100; updateHealthBar(); }
+  hero.x=80; hero.y=GROUND_Y-hero.h; hero.vx=0; hero.vy=0; hero.onGround=true; hero.invincible=0;
+  state.cameraX=0; state.particles=[]; state.floaters=[];
+  enemies = []; activeEnemy = null; enemySpawnTimer = 0; enemiesSpawnedThisLevel = 0; enemyDefeatedEffect = null;
+  resetPersistentSlots();
+  updateHUD();
+  spawnFloater(hero.x+40,hero.y-30,level.name,'#fff');
+  setTimeout(()=>speak(level.intro),400);
+}
+function updateHUD(){
+  document.getElementById('lvl-num').textContent=state.level+1;
+  document.getElementById('stars').textContent=state.stars;
+  document.getElementById('coins').textContent=state.coins;
+  updateHealthBar();
+}
+
+/* ============================================================
+   HEALTH BAR SYSTEM (replaces 3-life system)
+   ============================================================ */
+const HEALTH_PER_MISTAKE = 20;
+const HEALTH_WARN = 40;
+const HEALTH_CRIT = 20;
+
+function updateHealthBar(){
+  const fill = document.getElementById('health-fill');
+  const pct  = document.getElementById('health-pct');
+  const bar  = document.getElementById('health-bar');
+  if (!fill) return;
+  const p = Math.max(0, Math.min(100, state.health));
+  fill.style.width = p + '%';
+  pct.textContent = Math.round(p) + '%';
+  fill.classList.toggle('low', p <= HEALTH_WARN && p > HEALTH_CRIT);
+  fill.classList.toggle('crit', p <= HEALTH_CRIT && p > 0);
+  bar.id = 'health-hurt';
+  setTimeout(()=>{ if (bar) bar.id = 'health-bar'; }, 300);
+}
+
+function damageHealth(amount){
+  state.health = Math.max(0, state.health - amount);
+  updateHealthBar();
+  spawnFloater(hero.x + hero.w/2, hero.y - 40, '-' + amount + ' ❤️', '#e74c3c');
+  sfxWrong();
+  if (state.health <= 0) {
+    triggerGameOver();
+  } else if (state.health <= HEALTH_CRIT) {
+    speak('Watch out! Your health is very low!');
+  } else if (state.health <= HEALTH_WARN) {
+    speak('Health low! Be careful!');
+  }
+}
+
+function healHealth(amount){
+  state.health = Math.min(100, state.health + amount);
+  updateHealthBar();
+  spawnFloater(hero.x + hero.w/2, hero.y - 40, '+' + amount + ' ❤️', '#2ecc71');
+  sfxPop();
+}
+
+function triggerGameOver(){
+  state.running = false;
+  state.modalOpen = false;
+  document.querySelectorAll('#choice-modal,#spell-modal,#enemy-modal,#puzzle-modal')
+    .forEach(m => m.classList.remove('show'));
+  const t = document.getElementById('level-toast');
+  t.textContent = '💔 GAME OVER — Health depleted!';
+  t.classList.add('show');
+  sfxWrong();
+  speak('Oh no! Your health ran out. Game over!');
+  setTimeout(() => {
+    t.classList.remove('show');
+    document.getElementById('win-screen').classList.remove('hidden');
+    document.getElementById('win-screen').querySelector('h1').textContent = '💔 Game Over';
+    document.getElementById('win-stats').textContent =
+      'You reached level ' + (state.level + 1) + ' with ' + state.stars + ' stars and ' + state.coins + ' coins.';
+    document.getElementById('btn-again').textContent = '🔁 TRY AGAIN';
+    sfxWrong();
+  }, 1600);
+}
+
+let lastTime=0;
+function loop(t){
+  const dt=Math.min(32,t-lastTime)/16.67; lastTime=t; state.time+=dt;
+  if(state.running){ updateHero(dt); updateEnemies(dt); updateWorld(dt); }
+  render(); requestAnimationFrame(loop);
+}
+function updateHero(dt){
+  if (hero.invincible > 0) hero.invincible -= dt;
+  const speed=4.5;
+  if(state.keys.left){ hero.vx=-speed; hero.facing=-1; }
+  else if(state.keys.right){ hero.vx=speed; hero.facing=1; }
+  else hero.vx*=0.75;
+  if (state.modalOpen){ hero.vx = 0; }
+
+  const lv=level;
+  const obstacleLeft=lv.obstacleX-40;
+  if(!solved && hero.x+hero.w>obstacleLeft && hero.vx>0){
+    hero.vx=0; hero.x=obstacleLeft-hero.w;
+    if(!craftingStarted){ craftingStarted=true; openChoiceModal(); }
+  }
+
+  hero.x+=hero.vx*dt;
+  if(hero.x<20) hero.x=20;
+  if(hero.x>lv.length-hero.w-20) hero.x=lv.length-hero.w-20;
+
+  hero.vy+=0.7*dt; hero.y+=hero.vy*dt;
+  if(hero.y+hero.h>=GROUND_Y){
+    if(!hero.onGround && hero.vy>5) spawnDust(hero.x+hero.w/2,GROUND_Y);
+    hero.y=GROUND_Y-hero.h; hero.vy=0; hero.onGround=true;
+  } else hero.onGround=false;
+
+  if(Math.abs(hero.vx)>0.5 && hero.onGround) hero.animT+=dt*0.3;
+
+  const targetCam=hero.x - W*0.35;
+  state.cameraX+=(targetCam-state.cameraX)*0.12*dt;
+  state.cameraX=Math.max(0,Math.min(level.length-W,state.cameraX));
+
+  const targetCount = lv.enemyCount || 1;
+  const allEnemiesDone = enemiesSpawnedThisLevel >= targetCount && enemies.length === 0;
+  if (solved && allEnemiesDone && hero.x > level.length - 220 && !state.advancing){
+    state.advancing = true;
+    nextLevel();
+  }
+}
+function nextLevel(){
+  sfxWin();
+  spawnStars(hero.x+hero.w/2,hero.y,40);
+  setTimeout(()=>{
+    if(state.level+1>=LEVELS.length){
+      document.getElementById('win-stats').textContent='You collected '+state.stars+' crafting stars and '+state.coins+' gold coins across '+LEVELS.length+' levels!';
+      document.getElementById('win-screen').classList.remove('hidden');
+      state.running=false;
+      sfxWin();
+      speak('Congratulations! You saved the kingdom!');
+    } else {
+      loadLevel(state.level+1);
+      state.running=true;
+    }
+  }, 400);
+}
+function updateWorld(dt){
+  state.particles.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=0.15*dt; p.life-=dt; });
+  state.particles=state.particles.filter(p=>p.life>0);
+  state.floaters.forEach(f=>{ f.y-=0.8*dt; f.life-=dt; });
+  state.floaters=state.floaters.filter(f=>f.life>0);
+  if(summonAnim>0) summonAnim=Math.max(0,summonAnim-0.02*dt);
+}
+
+function render(){
+  ctx.setTransform(1,0,0,1,0,0);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewOffsetX, 0);
+
+  const theme=level?level.theme:'grass';
+  drawSky(theme); drawClouds(); drawMountains(theme); drawGround(theme);
+  if(level){ drawObstacle(); if(solved) drawSummoned(); drawCastle(); drawFlag(); }
+  drawEnemies();
+  drawHero(); drawParticles(); drawFloaters();
+}
+function drawSky(theme){
+  let top,bot;
+  if(theme==='grass'){top='#5c94fc';bot='#a8d8ff';}
+  else if(theme==='cave'){top='#1a1a2e';bot='#2c2c54';}
+  else if(theme==='sky'){top='#74b9ff';bot='#dfe6e9';}
+  else {top='#2d1b4e';bot='#6c3483';}
+  const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,top); g.addColorStop(1,bot);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawClouds(){
+  const baseOff=state.cameraX*0.3;
+  for(let i=0;i<8;i++){
+    const x=((i*260)-baseOff)%(W+200)-100, y=60+(i%3)*45;
+    drawCloud(x,y,1+(i%2)*0.3);
+  }
+}
+function drawCloud(x,y,s){
+  ctx.fillStyle='#fff';
+  [[0,0,30,18],[22,-8,34,22],[48,0,28,18],[14,12,44,16]].forEach(([dx,dy,w,h])=>{ ctx.fillRect(x+dx*s,y+dy*s,w*s,h*s); });
+}
+function drawMountains(theme){
+  if(theme!=='grass'&&theme!=='sky') return;
+  const off=state.cameraX*0.4;
+  for(let i=0;i<8;i++){
+    const x=((i*320)-off)%(W+400)-200, mh=140+(i%3)*60;
+    ctx.fillStyle=theme==='grass'?'#2e8b57':'#7fb8d6';
+    ctx.beginPath(); ctx.moveTo(x,GROUND_Y); ctx.lineTo(x+140,GROUND_Y-mh); ctx.lineTo(x+280,GROUND_Y); ctx.closePath(); ctx.fill();
+  }
+}
+function drawGround(theme){
+  let topCol='#7cfc00',dirtCol='#8b4513',lineCol='#5a2d0c';
+  if(theme==='cave'){topCol='#4a4a6a';dirtCol='#2a2a3e';lineCol='#18182a';}
+  else if(theme==='sky'){topCol='#f8f9fa';dirtCol='#dfe6e9';lineCol='#b2bec3';}
+  else if(theme==='castle'){topCol='#7f8c8d';dirtCol='#34495e';lineCol='#2c3e50';}
+  ctx.fillStyle=dirtCol; ctx.fillRect(0,GROUND_Y,W,H-GROUND_Y);
+  ctx.fillStyle=topCol; ctx.fillRect(0,GROUND_Y,W,16);
+  ctx.strokeStyle=lineCol; ctx.lineWidth=2;
+  const brickW=64, off=state.cameraX%brickW;
+  for(let x=-off;x<W;x+=brickW){ ctx.strokeRect(x,GROUND_Y+16,brickW,32); ctx.strokeRect(x+brickW/2,GROUND_Y+48,brickW,32); }
+}
+function drawObstacle(){
+  if(solved) return;
+  const lv=level, x=lv.obstacleX-state.cameraX, y=GROUND_Y;
+  if(lv.name.includes('River')){
+    ctx.fillStyle='#3498db'; ctx.fillRect(x-80,y-30,240,40);
+    ctx.fillStyle='#2980b9'; for(let i=0;i<6;i++) ctx.fillRect(x-80+i*40,y-26+(i%2)*10,24,4);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🌊 RIVER',x-20,y-50);
+  } else if(lv.name.includes('Cliff')){
+    ctx.fillStyle='#8e44ad'; ctx.fillRect(x,y-180,160,180);
+    ctx.fillStyle='#6c3483'; for(let i=0;i<4;i++) ctx.fillRect(x+10,y-170+i*44,140,8);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('⛰️ CLIFF',x+30,y-200);
+  } else if(lv.name.includes('Cave')){
+    ctx.fillStyle='#000000cc'; ctx.fillRect(x-30,0,W-x+30,H);
+    ctx.fillStyle='#fff'; ctx.font='bold 24px monospace'; ctx.fillText('🌑 DARK!',x+20,y-140);
+  } else if(lv.name.includes('Chasm')){
+    ctx.fillStyle='#000'; ctx.fillRect(x-40,y-40,200,100);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🕳️ CHASM',x-10,y-55);
+  } else if(lv.name.includes('Sky Gap')){
+    ctx.fillStyle='#fff'; ctx.fillRect(x,y-260,140,26);
+    ctx.strokeStyle='#3498db'; ctx.lineWidth=3; ctx.strokeRect(x,y-260,140,26);
+    ctx.fillStyle='#2c3e50'; ctx.font='bold 18px monospace'; ctx.fillText('☁️ TOO HIGH',x-10,y-280);
+  } else if(lv.name.includes('Island')){
+    ctx.fillStyle='#2ecc71'; ctx.fillRect(x,y-280,160,30);
+    ctx.fillStyle='#8b4513'; ctx.fillRect(x+20,y-250,120,40);
+    ctx.fillStyle='#2c3e50'; ctx.font='bold 18px monospace'; ctx.fillText('🏝️ ISLAND',x+15,y-300);
+  } else if(lv.name.includes('Gate')){
+    ctx.fillStyle='#7f8c8d'; ctx.fillRect(x,y-220,160,220);
+    ctx.fillStyle='#34495e'; ctx.fillRect(x+30,y-170,100,170);
+    ctx.fillStyle='#e67e22'; ctx.fillRect(x+72,y-90,16,22);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🔒 LOCKED',x+20,y-240);
+  } else if(lv.name.includes('Dragon')){
+    ctx.fillStyle='#c0392b'; ctx.fillRect(x+40,y-190,120,150); ctx.fillRect(x+80,y-240,80,70);
+    ctx.fillStyle='#f1c40f'; ctx.fillRect(x+100,y-220,14,14); ctx.fillRect(x+128,y-220,14,14);
+    ctx.fillStyle='#e67e22'; ctx.fillRect(x+110,y-190,40,20);
+    ctx.fillStyle='#8e44ad'; ctx.fillRect(x-10,y-200,50,60); ctx.fillRect(x+160,y-200,50,60);
+    ctx.fillStyle='#fff'; ctx.font='bold 22px monospace'; ctx.fillText('🐉 DRAGON!',x+30,y-270);
+  }
+}
+function drawSummoned(){
+  const lv=level, x=lv.obstacleX-state.cameraX, y=GROUND_Y;
+  const scale=1+summonAnim*0.3, alpha=1-summonAnim*0.5;
+  ctx.save(); ctx.globalAlpha=alpha; ctx.translate(x+60,y-60); ctx.scale(scale,scale);
+  ctx.shadowColor='#ffd700'; ctx.shadowBlur=20+summonAnim*40;
+  ctx.font='64px sans-serif'; ctx.textAlign='center'; ctx.fillText(chosenOption.emoji,0,0);
+  ctx.restore(); ctx.textAlign='left'; ctx.shadowBlur=0;
+}
+function drawCastle(){
+  const endX=level.length-200-state.cameraX; if(endX>W+50) return;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(endX,GROUND_Y-200,160,200);
+  ctx.fillRect(endX-20,GROUND_Y-240,40,60); ctx.fillRect(endX+140,GROUND_Y-240,40,60);
+  ctx.fillRect(endX+60,GROUND_Y-260,40,80);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(endX+60,GROUND_Y-80,40,80);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(endX+76,GROUND_Y-300,4,40);
+  ctx.beginPath(); ctx.moveTo(endX+80,GROUND_Y-300); ctx.lineTo(endX+110,GROUND_Y-288); ctx.lineTo(endX+80,GROUND_Y-276); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(endX+30,GROUND_Y-160,20,30); ctx.fillRect(endX+110,GROUND_Y-160,20,30);
+}
+function drawFlag(){
+  const fx=20-state.cameraX;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(fx,GROUND_Y-80,4,80);
+  ctx.fillStyle='#27ae60'; ctx.beginPath(); ctx.moveTo(fx+4,GROUND_Y-80); ctx.lineTo(fx+44,GROUND_Y-66); ctx.lineTo(fx+4,GROUND_Y-52); ctx.closePath(); ctx.fill();
+}
+function drawHero(){
+  const x=hero.x-state.cameraX, y=hero.y, w=hero.w, h=hero.h;
+  if(hero.invuln>0 && Math.floor(hero.invuln*10)%2===0) return;
+  ctx.save();
+  if (hero.invincible > 0){
+    ctx.shadowColor = `hsl(${(state.time*10)%360},100%,60%)`;
+    ctx.shadowBlur = 20;
+  }
+  ctx.translate(x+w/2,y); ctx.scale(hero.facing,1);
+  ctx.fillStyle='#00000040'; ctx.beginPath(); ctx.ellipse(0,h+4,w*0.4,6,0,0,Math.PI*2); ctx.fill();
+  const legOffset=Math.sin(hero.animT)*4;
+  ctx.fillStyle='#2980b9'; ctx.fillRect(-14+legOffset,h-18,12,18); ctx.fillRect(2-legOffset,h-18,12,18);
+  ctx.fillStyle='#8b4513'; ctx.fillRect(-16+legOffset,h-6,16,6); ctx.fillRect(0-legOffset,h-6,16,6);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16,h-42,32,26);
+  ctx.fillStyle='#3498db'; ctx.fillRect(-14,h-50,28,10);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-10,h-50,5,10); ctx.fillRect(5,h-50,5,10);
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(-10,h-42,5,5); ctx.fillRect(5,h-42,5,5);
+  ctx.fillStyle='#fdbcb4'; ctx.fillRect(-14,h-66,28,18);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16,h-70,32,10); ctx.fillRect(2,h-68,18,8);
+  ctx.fillStyle='#c0392b'; ctx.fillRect(10,h-64,12,4);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-4,h-58,4,6); ctx.fillRect(6,h-58,4,6);
+  ctx.fillStyle='#fff'; ctx.fillRect(-3,h-57,2,2); ctx.fillRect(7,h-57,2,2);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-2,h-52,12,4);
+  ctx.restore();
+}
+function drawParticles(){
+  state.particles.forEach(p=>{
+    const a=p.life/p.maxLife; ctx.globalAlpha=a;
+    if(p.star){ ctx.fillStyle=p.color; drawStar(p.x-state.cameraX,p.y,p.size); }
+    else{ ctx.fillStyle=p.color; ctx.fillRect(p.x-state.cameraX,p.y,p.size,p.size); }
+  });
+  ctx.globalAlpha=1;
+}
+function drawStar(cx,cy,r){
+  ctx.beginPath();
+  for(let i=0;i<5;i++){
+    const a=(i*72-90)*Math.PI/180, ai=a+36*Math.PI/180;
+    if(i===0) ctx.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);
+    else ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);
+    ctx.lineTo(cx+Math.cos(ai)*r*0.45,cy+Math.sin(ai)*r*0.45);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawFloaters(){
+  state.floaters.forEach(f=>{
+    const a=Math.min(1,f.life/20); ctx.globalAlpha=a;
+    ctx.font='bold ' + (f.isCoin ? '26px' : '22px') + ' monospace'; ctx.textAlign='center';
+    ctx.fillStyle='#000'; ctx.fillText(f.text,f.x-state.cameraX+2,f.y+2);
+    ctx.fillStyle=f.color; ctx.fillText(f.text,f.x-state.cameraX,f.y);
+  });
+  ctx.globalAlpha=1; ctx.textAlign='left';
+}
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A') state.keys.left=true;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D') state.keys.right=true;
+  if((e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.key===' '||e.key==='j'||e.key==='J')&&!e.repeat){ state.keys.jump=true; if(state.running && !state.modalOpen) tryJump(); }
+});
+window.addEventListener('keyup', e=>{
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A') state.keys.left=false;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D') state.keys.right=false;
+  if(e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.key===' '||e.key==='j'||e.key==='J') state.keys.jump=false;
+});
+const bindTouch=(id,on,off)=>{ const el=document.getElementById(id); el.addEventListener('touchstart',e=>{e.preventDefault();on();},{passive:false}); el.addEventListener('touchend',e=>{e.preventDefault();off();},{passive:false}); el.addEventListener('mousedown',on); el.addEventListener('mouseup',off); el.addEventListener('mouseleave',off); };
+bindTouch('btn-left',()=>state.keys.left=true,()=>state.keys.left=false);
+bindTouch('btn-right',()=>state.keys.right=true,()=>state.keys.right=false);
+bindTouch('btn-jump',()=>{state.keys.jump=true;if(state.running && !state.modalOpen)tryJump();},()=>state.keys.jump=false);
+
+function tryJump(){ if(hero.onGround){ hero.vy=-13.5; hero.onGround=false; sfxJump(); spawnDust(hero.x+hero.w/2,hero.y+hero.h); } }
+function spawnDust(x,y){ for(let i=0;i<6;i++) state.particles.push({x,y,vx:(Math.random()-0.5)*3,vy:-Math.random()*2,life:30,maxLife:30,color:'#d2b48c',size:4+Math.random()*3}); }
+function spawnStars(x,y,n=14){ for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2,sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:50,maxLife:50,color:['#ffd700','#ff6b6b','#4ecdc4','#a29bfe'][i%4],size:5+Math.random()*4,star:true}); } }
+function spawnFloater(x,y,text,color='#ffd700'){ state.floaters.push({x,y,text,color,life:60,maxLife:60}); }
+
+function tryFullscreen(){
+  const el = document.documentElement;
+  if (el.requestFullscreen) el.requestFullscreen().catch(()=>{});
+  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+}
+
+document.getElementById('btn-start').onclick=()=>{
+  tryFullscreen();
+  initAudio();
+  document.getElementById('start-screen').classList.add('hidden');
+  state.health=100; state.stars=0; state.coins=20;
+  loadLevel(0); state.running=true;
+  setTimeout(resizeCanvas, 200);
+  sfxClick();
+};
+document.getElementById('btn-again').onclick=()=>{
+  document.getElementById('win-screen').classList.add('hidden');
+  state.health=100; state.stars=0; state.coins=20;
+  loadLevel(0); state.running=true;
+  document.getElementById('win-screen').querySelector('h1').textContent = '🏆 You Saved the Kingdom!';
+  document.getElementById('btn-again').textContent = '🔁 PLAY AGAIN';
+  sfxClick();
+};
+
+document.getElementById('btn-hear').onclick=()=>{
+  if (state.coins > 0){
+    spendCoin();
+    sfxClick();
+    if(activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord);
+  } else {
+    sfxClick();
+    openBonusPuzzle();
+  }
+};
+document.getElementById('btn-clear').onclick=()=>{ sfxClick(); clearSpell(); };
+document.getElementById('btn-puzzle-close').onclick=()=>{
+  sfxClick();
+  document.getElementById('puzzle-modal').classList.remove('show');
+  state.modalOpen = false;
+};
+
+loadLevel(0);
+updateHealthBar();
+updateHintButtonState();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
