@@ -1,0 +1,2873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>SpellCraft Adventure — Complete Edition</title>
+<style>
+  *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#1a1a2e;font-family:'Courier New',monospace;touch-action:none}
+  #game-wrap{position:fixed;inset:0;width:100vw;height:100dvh;background:#5c94fc;overflow:hidden}
+  canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;cursor:crosshair}
+  #hud{position:absolute;top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));display:flex;justify-content:space-between;gap:6px;color:#fff;font-weight:bold;font-size:clamp(11px,2.6vmin,17px);text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5;flex-wrap:wrap}
+  .hud-box{background:#000a;padding:4px clamp(7px,1.8vmin,12px);border-radius:10px;border:2px solid #ffd700;display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .hud-box.coins{border-color:#f1c40f;background:#3d2c00cc}
+  .hud-box.health{position:relative;border-color:#e74c3c;background:#2a0000cc;min-width:clamp(96px,22vmin,150px);padding-bottom:6px}
+  .hud-box.health .heart-bar{position:absolute;left:4px;right:4px;bottom:2px;height:4px;background:#00000080;border-radius:2px;overflow:hidden}
+  .hud-box.health .heart-fill{position:absolute;top:0;left:0;bottom:0;width:100%;background:#2ecc71;transition:width .3s ease}
+  .hud-box.health.low .heart-fill{background:#f39c12}.hud-box.health.crit .heart-fill{background:#e74c3c;animation:critPulse .6s infinite alternate}
+  @keyframes critPulse{from{filter:brightness(1)}to{filter:brightness(1.7)}}
+  #saved-items-bag{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + clamp(70px,16vmin,130px));width:clamp(60px,13vmin,86px);height:clamp(60px,13vmin,86px);background:#3d2c00ee;border:3px solid #ffd700;border-radius:16px;display:none;align-items:center;justify-content:center;cursor:pointer;z-index:7;box-shadow:0 4px 0 #8a6d00;pointer-events:auto;flex-direction:column;gap:2px;transition:transform .2s}
+  #saved-items-bag.show{display:flex}
+  #saved-items-bag:active{transform:scale(.94)}
+  #saved-items-bag .bag-emoji{font-size:clamp(24px,6vmin,38px);line-height:1}
+  #saved-items-bag .bag-label{font-size:clamp(7px,1.5vmin,10px);color:#ffd700;font-weight:bold;letter-spacing:.5px}
+  #saved-items-bag .bag-count{position:absolute;top:-6px;right:-6px;background:#e74c3c;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid #fff;box-shadow:0 2px 4px #0006}
+  #craft-banner-left{display:none}
+  #materials-rail{display:none}
+
+  #choice-modal,#spell-modal,#enemy-modal,#puzzle-modal,#critical-modal,#summon-modal,#gate-modal,#saved-modal{position:absolute;inset:0;background:#000d;backdrop-filter:blur(4px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));z-index:10;overflow-y:auto}
+  #choice-modal.show,#spell-modal.show,#enemy-modal.show,#puzzle-modal.show,#critical-modal.show,#summon-modal.show,#gate-modal.show,#saved-modal.show{display:flex;animation:pop .22s ease}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+
+  .choice-card,.spell-card,.enemy-card,.puzzle-card,.critical-card,.summon-card,.gate-card,.saved-card{background:#fff8e7;border:4px solid #c0392b;border-radius:18px;padding:clamp(12px,2.5vmin,20px) clamp(14px,3vmin,24px);width:min(96vw,660px);max-height:calc(100dvh - 16px);overflow-y:auto;text-align:center;box-shadow:0 8px 0 #7f1d1d}
+  .choice-card{border-color:#2980b9;box-shadow:0 8px 0 #1a5276}
+  .enemy-card{border-color:#8e44ad;box-shadow:0 8px 0 #4a235a}
+  .enemy-card.boss{border-color:#e67e22;box-shadow:0 8px 0 #7e3f00;background:#fff3d6}
+  .puzzle-card{border-color:#27ae60;box-shadow:0 8px 0 #145a32}
+  .critical-card{border-color:#e74c3c;box-shadow:0 8px 0 #7f0000,0 0 30px #e74c3c;background:#2a0505;color:#fff}
+  .summon-card{border-color:#3498db;box-shadow:0 8px 0 #1a5276,0 0 26px #3498db;background:#f0f8ff}
+  .gate-card{border-color:#f1c40f;box-shadow:0 8px 0 #b79502;background:#fffdf0}
+  .saved-card{border-color:#ffd700;box-shadow:0 8px 0 #8a6d00;background:#fffdf0}
+  .choice-title,.enemy-title,.puzzle-title,.critical-title,.summon-title,.gate-title,.saved-title{font-size:clamp(15px,3vmin,22px);font-weight:bold;margin-bottom:10px}
+  .enemy-title{color:#8e44ad}.enemy-card.boss .enemy-title{color:#d35400}
+  .puzzle-title{color:#1e8449}.critical-title{color:#ff4d4d;text-shadow:0 0 12px #ff0000}
+  .summon-title{color:#1f6fb2}.gate-title{color:#b79502}.saved-title{color:#b79502}
+  .enemy-desc,.puzzle-desc,.critical-desc,.gate-desc,.saved-desc{font-size:clamp(12px,2.4vmin,16px);color:#2c3e50;font-weight:bold;margin-bottom:10px}
+  .critical-desc{color:#ffd7d7}.summon-sub{font-size:clamp(11px,2.2vmin,15px);color:#2c3e50;font-weight:bold;margin-bottom:10px}
+
+  .choice-row,.enemy-word-row,.puzzle-row,.critical-options{display:flex;justify-content:center;gap:clamp(8px,2.5vmin,16px);flex-wrap:wrap;margin:8px 0}
+  .choice-opt,.enemy-opt,.puzzle-opt,.critical-opt{width:clamp(90px,22vmin,145px);padding:clamp(8px,2vmin,14px) 8px;border-radius:16px;border:3px solid #f1c40f;background:#fff;cursor:pointer;transition:transform .2s,box-shadow .2s;box-shadow:0 6px 0 #b7950b;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:inherit}
+  .enemy-opt{border-color:#9b59b6;box-shadow:0 6px 0 #6c3483}
+  .enemy-card.boss .enemy-opt{border-color:#e67e22;box-shadow:0 6px 0 #a04000}
+  .puzzle-opt{border-color:#2ecc71;box-shadow:0 6px 0 #1e8449}
+  .critical-opt{width:clamp(120px,30vmin,180px);padding:clamp(10px,2.2vmin,16px) 10px;border-color:#ffd700;background:#1a1a1a;color:#fff;box-shadow:0 6px 0 #8a6d00;font-weight:bold;font-size:clamp(12px,2.4vmin,16px)}
+  .critical-opt.ask{border-color:#3498db;box-shadow:0 6px 0 #1a5276;background:#0a1f33}
+  .choice-opt:active,.enemy-opt:active,.puzzle-opt:active,.critical-opt:active{transform:translateY(3px);box-shadow:0 2px 0 #b7950b}
+  .choice-opt .opt-emoji,.enemy-opt .opt-emoji,.puzzle-opt .opt-emoji,.critical-opt .opt-emoji{font-size:clamp(28px,7vmin,48px);line-height:1}
+  .choice-opt .opt-label,.enemy-opt .opt-label,.puzzle-opt .opt-label,.critical-opt .opt-label{font-weight:bold;font-size:clamp(11px,2.4vmin,16px);color:#2c3e50;letter-spacing:1px}
+  .critical-opt .opt-label{color:#fff}
+
+  .step-badge{display:inline-block;background:#e67e22;color:#fff;padding:3px 12px;border-radius:20px;font-size:clamp(11px,2.2vmin,14px);font-weight:bold;margin-bottom:8px}
+  .step-badge.final{background:#8e44ad}.step-badge.enemy{background:#c0392b}.step-badge.ghost{background:#34495e}.step-badge.boss{background:#d35400}
+  .spell-emoji{font-size:clamp(36px,9vmin,68px);line-height:1;margin-bottom:4px}
+  .spell-hint{font-size:clamp(12px,2.6vmin,18px);color:#2c3e50;font-weight:bold;margin-bottom:10px}
+  .slots{display:flex;justify-content:center;gap:clamp(4px,1.2vmin,7px);margin:8px 0;flex-wrap:wrap}
+  .slot{width:clamp(26px,7vmin,48px);height:clamp(30px,8vmin,54px);background:#fff;border:3px dashed #7f8fa6;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:clamp(15px,5vmin,28px);font-weight:bold;color:#2c3e50}
+  .slot.filled{border-style:solid;border-color:#2980b9;background:#d6eaf8}
+  .slot.wrong{border-color:#e74c3c;background:#fadbd8;animation:shake .3s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  .tiles{display:flex;justify-content:center;gap:clamp(4px,1.2vmin,7px);flex-wrap:wrap;margin:8px 0}
+  .tile{width:clamp(28px,7.5vmin,48px);height:clamp(28px,7.5vmin,48px);border:0;border-radius:10px;background:#f1c40f;color:#2c3e50;font-size:clamp(15px,4.5vmin,26px);font-weight:bold;box-shadow:0 4px 0 #b7950b;cursor:pointer;font-family:inherit}
+  .tile:active{transform:translateY(3px);box-shadow:0 1px 0 #b7950b}
+  .tile:disabled{background:#bdc3c7;box-shadow:0 4px 0 #7f8c8d;color:#7f8c8d;cursor:default}
+  .spell-actions{display:flex;justify-content:center;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
+  .btn{border:0;border-radius:10px;padding:9px 18px;font-weight:bold;font-family:inherit;font-size:clamp(12px,2.4vmin,16px);cursor:pointer;box-shadow:0 4px 0 #0006}
+  .btn-orange{background:#e67e22;color:#fff;box-shadow:0 4px 0 #a04000}
+  .btn-blue{background:#2980b9;color:#fff;box-shadow:0 4px 0 #1a5276}
+  .btn-green{background:#27ae60;color:#fff;box-shadow:0 4px 0 #145a32}
+  .btn:disabled{background:#95a5a6;color:#ecf0f1;box-shadow:0 4px 0 #7f8c8d;cursor:default;opacity:0.85}
+  .btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #0006}
+  .feedback{min-height:22px;font-weight:bold;font-size:clamp(13px,2.8vmin,20px);margin-top:6px}
+  .hint-coin-box{display:inline-flex;align-items:center;gap:4px;background:#3d2c00;color:#ffd700;padding:6px 10px;border-radius:10px;border:2px solid #f1c40f;font-weight:bold;font-size:clamp(13px,2.6vmin,17px)}
+  .hint-coin-box.low{border-color:#e74c3c;color:#ff7675}
+
+  .gate-inner{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2.5vmin,24px);flex-wrap:nowrap}
+  .gate-clock-side{flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
+  .gate-spell-side{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center}
+  #gate-clock-canvas{width:clamp(110px,22vmin,170px);height:clamp(110px,22vmin,170px);border:3px solid #000;background:#fff;border-radius:50%;display:block;margin-bottom:6px;box-shadow:0 4px 0 #0006}
+  @media (max-width:640px){.gate-inner{flex-direction:column;gap:6px}#gate-clock-canvas{width:clamp(90px,18vmin,130px);height:clamp(90px,18vmin,130px);margin-bottom:4px}}
+
+  .saved-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0;width:100%}
+  .saved-item-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px;border-radius:14px;border:3px solid #f1c40f;background:#fffdf0;box-shadow:0 4px 0 #b7950b;cursor:pointer;transition:transform .15s;font-family:inherit;color:#2c3e50;position:relative}
+  .saved-item-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b7950b}
+  .saved-item-btn .si-icon{font-size:clamp(28px,7vmin,48px);line-height:1}
+  .saved-item-btn .si-name{font-weight:bold;font-size:clamp(11px,2.3vmin,15px);letter-spacing:.5px}
+  .saved-item-btn .si-desc{font-size:clamp(9px,1.9vmin,12px);color:#555;text-align:center;line-height:1.3}
+  .saved-item-btn .si-action{margin-top:4px;background:#27ae60;color:#fff;padding:3px 10px;border-radius:10px;font-size:clamp(9px,1.9vmin,12px);font-weight:bold;letter-spacing:.5px}
+  .saved-item-btn.equipped{border-color:#27ae60;background:#eafff3}
+  .saved-item-btn.equipped .si-action{background:#e67e22}
+  .saved-item-btn.boss-only .si-action{background:#95a5a6}
+  .saved-item-btn.boss-only.disabled{opacity:0.55;cursor:not-allowed}
+  .saved-item-btn.in-use{filter:grayscale(1);opacity:.55;border-color:#7f8c8d;box-shadow:0 4px 0 #7f8c8d}
+  .saved-item-btn.used-up{opacity:0.4;cursor:not-allowed;border-color:#95a5a6;box-shadow:0 4px 0 #7f8c8d}
+
+  #touch-ctrls{position:absolute;bottom:calc(10px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:6}
+  .tgroup{display:flex;gap:10px;pointer-events:auto}
+  .tbtn{width:clamp(52px,12vmin,72px);height:clamp(52px,12vmin,72px);border-radius:50%;border:3px solid #fff8;background:#0008;color:#fff;font-size:clamp(22px,5.5vmin,32px);font-weight:bold;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(2px)}
+  .tbtn:active{background:#ffd70088;transform:scale(.92)}
+
+  #level-toast{position:absolute;top:36%;left:50%;transform:translate(-50%,-50%) scale(.8);background:#000d;color:#ffd700;font-size:clamp(17px,4.2vmin,32px);font-weight:bold;padding:12px 24px;border-radius:18px;border:3px solid #ffd700;text-align:center;pointer-events:none;opacity:0;transition:all .35s cubic-bezier(.34,1.56,.64,1);z-index:15;text-shadow:2px 2px 0 #000;max-width:88vw}
+  #level-toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+  #battle-banner{position:absolute;top:calc(max(6px,env(safe-area-inset-top)) + clamp(72px,14vmin,110px));left:50%;transform:translateX(-50%) translateY(-10px);background:transparent;border:none;box-shadow:none;color:#ffd700;font-weight:bold;font-size:clamp(20px,4.6vmin,34px);padding:0 10px;text-align:center;opacity:0;pointer-events:none;transition:opacity .35s ease,transform .35s ease;z-index:9;max-width:94vw;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000,0 0 16px #000}
+  #battle-banner.show{opacity:1;transform:translateX(-50%) translateY(0);animation:blinkBanner 0.9s infinite alternate}
+  @keyframes blinkBanner{from{opacity:1;color:#ffd700}to{opacity:0.65;color:#fff36b}}
+
+  #reunion-overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:space-between;pointer-events:none;z-index:18;padding:max(10px,env(safe-area-inset-top)) 12px max(14px,env(safe-area-inset-bottom))}
+  #reunion-overlay.show{display:flex;animation:pop .3s ease}
+  #reunion-heading{pointer-events:none;text-align:center;font-size:clamp(15px,3.2vmin,24px);font-weight:bold;color:#ffd700;background:transparent;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000,0 0 14px #000;max-width:94vw;line-height:1.35}
+  #reunion-heading small{display:block;font-size:clamp(10px,2vmin,14px);color:#fff;margin-top:6px;font-weight:bold}
+  #btn-finish-reunion{pointer-events:auto;margin-bottom:-8px;font-size:clamp(14px,3vmin,20px);padding:7px 30px;border-radius:12px;border:3px solid #fff;background:#27ae60;color:#fff;font-weight:bold;font-family:inherit;cursor:pointer;box-shadow:0 5px 0 #145a32,0 0 20px #000}
+  #btn-finish-reunion:active{transform:translateY(3px);box-shadow:0 2px 0 #145a32}
+
+  .screen{position:absolute;inset:0;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:20px;z-index:20}
+  .screen h1{font-size:clamp(24px,6vmin,54px);margin:0 0 10px;color:#ffd700;text-shadow:3px 3px 0 #c0392b}
+  .screen p{font-size:clamp(13px,2.6vmin,18px);max-width:560px;line-height:1.5;margin:4px 0 16px}
+  .big-btn{font-size:clamp(16px,3.5vmin,22px);padding:12px 28px;border-radius:12px;border:0;background:#27ae60;color:#fff;font-weight:bold;font-family:inherit;cursor:pointer;box-shadow:0 6px 0 #145a32}
+  .big-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #145a32}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="cv"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">🏰 <span id="lvl-num">1</span>/8</div>
+    <div class="hud-box">⭐ <span id="stars">0</span></div>
+    <div class="hud-box coins">🪙 <span id="coins">20</span></div>
+    <div class="hud-box health" id="health-box">
+      <span class="heart-label">❤️ <span id="life-val">100%</span></span>
+      <div class="heart-bar"><div class="heart-fill" id="life-fill"></div></div>
+    </div>
+  </div>
+
+  <div id="saved-items-bag">
+    <span class="bag-emoji" id="saved-bag-icon">🎒</span>
+    <span class="bag-label">Saved Items</span>
+    <span class="bag-count" id="saved-bag-count">0</span>
+  </div>
+
+  <div id="touch-ctrls">
+    <div class="tgroup"><button class="tbtn" id="btn-left">◀</button><button class="tbtn" id="btn-right">▶</button></div>
+    <div class="tgroup"><button class="tbtn" id="btn-jump">⤒</button></div>
+  </div>
+
+  <div id="battle-banner">🎯 Tap on dragon to fight!</div>
+  <div id="level-toast"></div>
+
+  <div id="choice-modal">
+    <div class="choice-card">
+      <div class="choice-title" id="choice-title">What should we use?</div>
+      <div class="choice-row" id="choice-row"></div>
+    </div>
+  </div>
+
+  <div id="enemy-modal">
+    <div class="enemy-card" id="enemy-card">
+      <div class="enemy-title" id="enemy-title">Spell the word!</div>
+      <div class="enemy-desc" id="enemy-desc">One chance to defeat it!</div>
+      <div class="enemy-word-row" id="enemy-word-row"></div>
+    </div>
+  </div>
+
+  <div id="summon-modal">
+    <div class="summon-card">
+      <div class="summon-title">✨ Summon the help!</div>
+      <div class="summon-sub" id="summon-sub">Spell each elemental word to call Abang Adib!</div>
+      <div class="step-badge" id="summon-badge" style="background:#2980b9">WORD 1 of 6</div>
+      <div class="spell-emoji" id="summon-emoji">☀️</div>
+      <div class="spell-hint" id="summon-hint">Spell the word!</div>
+      <div class="slots" id="summon-slots"></div>
+      <div class="tiles" id="summon-tiles"></div>
+      <div class="feedback" id="summon-feedback"></div>
+      <div class="spell-actions">
+        <button class="btn btn-blue" id="btn-summon-hear">🔊 Hear Hint</button>
+        <button class="btn btn-orange" id="btn-summon-clear">🔄 Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="spell-modal">
+    <div class="spell-card">
+      <div class="step-badge" id="step-badge">STEP 1 of 4</div>
+      <div class="spell-emoji" id="spell-emoji">🪵</div>
+      <div class="spell-hint" id="spell-hint">Spell the material!</div>
+      <div class="slots" id="slots"></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="spell-actions">
+        <span class="hint-coin-box" id="hint-coin-box">🪙 <span id="modal-coins">20</span></span>
+        <button class="btn btn-blue" id="btn-hear">🔊 Hear Hint (-1 🪙)</button>
+        <button class="btn btn-orange" id="btn-clear">🔄 Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="gate-modal">
+    <div class="gate-card">
+      <div class="gate-title" id="gate-title">Gate Clock — Spell the Hour!</div>
+      <div class="gate-inner">
+        <div class="gate-clock-side"><canvas id="gate-clock-canvas" width="220" height="220"></canvas></div>
+        <div class="gate-spell-side">
+          <div class="gate-desc" id="gate-desc">What hour does the clock show? Spell it!</div>
+          <div class="slots" id="gate-slots"></div>
+          <div class="tiles" id="gate-tiles"></div>
+          <div class="feedback" id="gate-feedback"></div>
+          <div class="spell-actions">
+            <span class="hint-coin-box" id="gate-coin-box">🪙 <span id="gate-modal-coins">20</span></span>
+            <button class="btn btn-blue" id="btn-gate-hear">🔊 Hear Hint (-1 🪙)</button>
+            <button class="btn btn-orange" id="btn-gate-clear">🔄 Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="puzzle-modal">
+    <div class="puzzle-card">
+      <div class="puzzle-title" id="puzzle-title">Bonus Coin Puzzle!</div>
+      <div class="puzzle-desc" id="puzzle-desc">Solve this to earn +2 gold coins!</div>
+      <div class="puzzle-row" id="puzzle-row"></div>
+      <div class="feedback" id="puzzle-feedback"></div>
+      <div class="spell-actions" style="margin-top:12px"><button class="btn btn-green" id="btn-puzzle-close">Close</button></div>
+    </div>
+  </div>
+
+  <div id="critical-modal">
+    <div class="critical-card">
+      <div class="critical-title">⚠️ CRITICAL — VERY LOW LIFE!</div>
+      <div class="critical-desc">Your health is below 30%! What will you do?</div>
+      <div class="critical-options">
+        <button class="critical-opt" id="btn-continue-fight"><span class="opt-emoji">⚔️</span><span class="opt-label">Continue Fighting</span></button>
+        <button class="critical-opt ask" id="btn-ask-help"><span class="opt-emoji">🦸</span><span class="opt-label">Ask for Help</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="saved-modal">
+    <div class="saved-card">
+      <div class="saved-title">🎒 Saved Items Collection</div>
+      <div class="saved-desc" id="saved-desc">Tap an item to use it. Tap X to close.</div>
+      <div class="saved-grid" id="saved-grid"></div>
+      <div class="spell-actions" style="margin-top:12px"><button class="btn btn-orange" id="btn-saved-close">✕ Close</button></div>
+    </div>
+  </div>
+
+  <div id="reunion-overlay">
+    <div id="reunion-heading">👑 Congratulations, The Royal Family is saved! 👑<small>Princess Alya · Princess Sofia · Princess Farha · Queen Ummi · King Abi</small></div>
+    <button id="btn-finish-reunion">✅ Finish</button>
+  </div>
+
+  <div class="screen" id="start-screen">
+    <h1>🍄 SpellCraft Adventure</h1>
+    <p>Spell words by theme across 8 fun levels! Build tools, collect rewards, defeat enemies, and fight the Giant Dragon!</p>
+    <button class="big-btn" id="btn-start">▶ START ADVENTURE</button>
+  </div>
+
+  <div class="screen hidden" id="win-screen">
+    <h1 id="win-title">🏆 You Saved the Kingdom!</h1>
+    <p id="win-stats"></p>
+    <button class="big-btn" id="btn-again">🔁 PLAY AGAIN</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const WORLD_W = 960, WORLD_H = 600;
+let W = WORLD_W, H = WORLD_H, GROUND_Y = H - 90;
+let viewScale = 1, viewOffsetX = 0, viewOffsetY = 0, viewDpr = 1;
+
+function resizeCanvas(){
+  viewDpr = Math.min(window.devicePixelRatio||1,2);
+  const cssW = window.innerWidth, cssH = window.innerHeight;
+  cv.width = Math.round(cssW*viewDpr);
+  cv.height = Math.round(cssH*viewDpr);
+  cv.style.width = cssW+'px';
+  cv.style.height = cssH+'px';
+  // Landscape fills the whole screen. Upright phones fit the width.
+  viewScale = Math.min(cssH/WORLD_H, cssW/640);
+  viewOffsetX = 0;
+  viewOffsetY = (cssH - WORLD_H*viewScale)*0.6;
+  W = cssW/viewScale;
+  H = WORLD_H;
+  GROUND_Y = H - 90;
+  ctx.imageSmoothingEnabled = false;
+}
+document.addEventListener('fullscreenchange', ()=>setTimeout(resizeCanvas,150));
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', ()=>setTimeout(resizeCanvas,150));
+resizeCanvas();
+
+const state = {
+  running:false, level:0, health:100, stars:0, coins:20, cameraX:0,
+  keys:{left:false,right:false,jump:false},
+  particles:[],floaters:[],time:0,advancing:false,modalOpen:false,
+  battleActive:false,battleEnded:false,bossDefeated:false,
+  criticalShown:false,helpCalled:false,
+  screenShake:0,damageFlash:0,
+  dragonVanishT:0,gateActive:false,castleScene:false,castleT:0,
+  familyRevealed:false,reunionShown:false,
+  gateHour:0, gateSpelled:false,
+  usedHours:[],
+  savedItems:[],
+  ridingBird:false,
+  usedThemeWords:[],
+  prevToolSets:[],
+  weaponChosen:null,
+  firstDragonTap:false,
+  shieldEquipped:false,
+  fireEquipped:false,
+  waterEquipped:false,
+  storedWeapon:null
+};
+
+const hero = {x:80,y:GROUND_Y-60,w:40,h:60,vx:0,vy:0,onGround:true,facing:1,animT:0,invuln:0,invincible:0,attackAnim:0};
+const adib = {active:false,x:-100,y:GROUND_Y-170,targetX:0,arriveT:0,arrived:false,beamT:0,colorIdx:0};
+const ADIB_COLORS=['#ff3b3b','#ffd700','#2ecc71','#3498db'];
+
+let DRAGON_X = 1380;
+let dragonHP = 100;
+const DRAGON_BASE_X = 1380;
+const GATE_X = 1750;
+const fireballs = [];
+let fireballTimer = 45;
+let dragonBreathT = 0;
+const bossProjectiles = [];
+let bossAttackCooldown = 0;
+let dragonLungeOffset = 0, lungePhase = 0, lungeT = 0, lungeCooldown = 24, contactCooldown = 0;
+
+const SUMMON_WORDS = [
+  {word:'SUN',emoji:'☀️',hint:'Bright yellow star in the sky!'},
+  {word:'MOON',emoji:'🌙',hint:'Glows at night in the sky!'},
+  {word:'EARTH',emoji:'🌍',hint:'The planet we live on!'},
+  {word:'WIND',emoji:'🌬️',hint:'You feel it blowing in the air!'},
+  {word:'WATER',emoji:'💧',hint:'We drink it and swim in it!'},
+  {word:'FIRE',emoji:'🔥',hint:'Hot, bright, and burns!'}
+];
+
+const HOUR_WORDS = [
+  {n:1,word:'ONE'},{n:2,word:'TWO'},{n:3,word:'THREE'},{n:4,word:'FOUR'},
+  {n:5,word:'FIVE'},{n:6,word:'SIX'},{n:7,word:'SEVEN'},{n:8,word:'EIGHT'},
+  {n:9,word:'NINE'},{n:10,word:'TEN'},{n:11,word:'ELEVEN'},{n:12,word:'TWELVE'}
+];
+
+let summonIdx = 0;
+let summonGuess = [], summonTiles = [], summonBusy = false;
+
+const FAMILY = [
+  {name:'Princess Alya',emoji:'👸',dress:'#ff85b3',hair:'#ffd700',crown:true,x:-180},
+  {name:'Princess Sofia',emoji:'👸',dress:'#c39bd3',hair:'#8b4513',crown:true,x:-70},
+  {name:'Princess Farha',emoji:'👧',dress:'#f8c8dc',hair:'#6b3e26',crown:true,x:35},
+  {name:'Queen Ummi',emoji:'👑',dress:'#9b59b6',hair:'#4a2c2a',crown:true,x:140},
+  {name:'King Abi',emoji:'🤴',dress:'#2980b9',hair:'#5c4033',crown:true,x:250}
+];
+
+const BONUS_PUZZLES = [
+  {type:'rhyme',prompt:'Which word rhymes with CAT?',emoji:'🐱',options:[{label:'HAT',emoji:'🎩',correct:true},{label:'DOG',emoji:'🐶'},{label:'SUN',emoji:'☀️'}]},
+  {type:'category',prompt:'Which one is a FRUIT?',emoji:'🍎',options:[{label:'APPLE',emoji:'🍎',correct:true},{label:'CAR',emoji:'🚗'},{label:'CAT',emoji:'🐱'}]},
+  {type:'spell',prompt:'Spell the word for this animal:',emoji:'🐕',options:[{label:'DOG',correct:true},{label:'CAT'},{label:'COW'}]}
+];
+let activePuzzle = null;
+
+const ENEMY_POOL = [
+  {name:"Spiky Critter",emoji:"🦔",color:"#8e44ad",words:[{word:"JUMP",emoji:"🌀",hint:"Springboard bounce!",effect:"spring"},{word:"BOOT",emoji:"🥾",hint:"Giant stomping shoe!",effect:"boot"},{word:"SPIKE",emoji:"📌",hint:"Pointy pin!",effect:"boot"}]},
+  {name:"Icy Snowman",emoji:"⛄",color:"#3498db",words:[{word:"FIRE",emoji:"🔥",hint:"Melt the snow!",effect:"fire"},{word:"STAR",emoji:"⭐",hint:"Rainbow invincibility!",effect:"star"},{word:"SUN",emoji:"☀️",hint:"Warm sunshine!",effect:"sun"}]},
+  {name:"Grumpy Monster",emoji:"👹",color:"#c0392b",words:[{word:"CAKE",emoji:"🍰",hint:"Tasty treat distraction!",effect:"cake"},{word:"PIE",emoji:"🥧",hint:"Silly pie distraction!",effect:"pie"},{word:"CANDY",emoji:"🍬",hint:"Sweet candy!",effect:"cake"}]},
+  {name:"Guard Beast",emoji:"🦁",color:"#e67e22",words:[{word:"BED",emoji:"🛏️",hint:"Cozy sleep pillow!",effect:"bed"},{word:"SONG",emoji:"🎵",hint:"Lullaby music note!",effect:"song"},{word:"HUG",emoji:"🤗",hint:"Warm hug!",effect:"song"}]},
+  {name:"Mini Dragon",emoji:"🐉",color:"#27ae60",words:[{word:"FROG",emoji:"🐸",hint:"Turn it into a frog!",effect:"frog"},{word:"DUCK",emoji:"🦆",hint:"Turn it into a duck!",effect:"duck"},{word:"WATER",emoji:"💧",hint:"Splash water!",effect:"duck"}]},
+  {name:"Sneaky Ghost",emoji:"👻",color:"#95a5a6",words:[{word:"LAMP",emoji:"🪔",hint:"Light up the room!",effect:"lamp"},{word:"SUN",emoji:"☀️",hint:"Bright sunshine!",effect:"sun"},{word:"STAR",emoji:"⭐",hint:"Twinkle star light!",effect:"star"},{word:"CANDLE",emoji:"🕯️",hint:"Little flame!",effect:"lamp"}]},
+  {name:"Hungry Dino",emoji:"🦖",color:"#16a085",words:[{word:"FISH",emoji:"🐟",hint:"Yummy fish snack!",effect:"fish"},{word:"MEAT",emoji:"🍖",hint:"Big meat feast!",effect:"meat"},{word:"CORN",emoji:"🌽",hint:"Sweet corn cob!",effect:"corn"}]},
+  {name:"Angry Bee",emoji:"🐝",color:"#f1c40f",words:[{word:"HONEY",emoji:"🍯",hint:"Sweet honey!",effect:"cake"},{word:"FLOWER",emoji:"🌸",hint:"Pretty flower!",effect:"cake"},{word:"NET",emoji:"🥅",hint:"Catch it!",effect:"boot"}]},
+  {name:"Creepy Spider",emoji:"🕷️",color:"#2c3e50",words:[{word:"SHOE",emoji:"👟",hint:"Squish it!",effect:"boot"},{word:"WEB",emoji:"🕸️",hint:"Sticky web!",effect:"bed"},{word:"BRUSH",emoji:"🪥",hint:"Sweep it away!",effect:"boot"}]},
+  {name:"Troll Under Bridge",emoji:"🧌",color:"#8e44ad",words:[{word:"RIDDLE",emoji:"❓",hint:"A tricky question!",effect:"bed"},{word:"SUN",emoji:"☀️",hint:"Turn it to stone!",effect:"sun"},{word:"GOAT",emoji:"🐐",hint:"Billy goat!",effect:"frog"}]},
+  {name:"Pirate Parrot",emoji:"🦜",color:"#e74c3c",words:[{word:"CRACKER",emoji:"🍘",hint:"Yummy cracker!",effect:"cake"},{word:"CAGE",emoji:"🪤",hint:"Trapped!",effect:"bed"},{word:"WIND",emoji:"🌬️",hint:"Blow it away!",effect:"spring"}]},
+  {name:"Grumpy Bear",emoji:"🐻",color:"#8b4513",words:[{word:"BERRY",emoji:"🫐",hint:"Sweet berries!",effect:"fish"},{word:"HONEY",emoji:"🍯",hint:"Yummy honey!",effect:"cake"},{word:"SLEEP",emoji:"😴",hint:"Go to sleep!",effect:"bed"}]},
+  {name:"Little Goblin",emoji:"👺",color:"#27ae60",words:[{word:"COIN",emoji:"🪙",hint:"Shiny gold!",effect:"cake"},{word:"BAG",emoji:"👝",hint:"Hide the loot!",effect:"bed"},{word:"TRAP",emoji:"🪤",hint:"Snap trap!",effect:"boot"}]}
+];
+
+const GHOST_POOL = [
+  {name:"Floating Ghost",emoji:"👻",color:"#ecf0f1",words:[{word:"LAMP",emoji:"🪔",hint:"Light the room!",effect:"lamp"},{word:"CANDLE",emoji:"🕯️",hint:"Little flame!",effect:"lamp"},{word:"SUN",emoji:"☀️",hint:"Bright sunshine!",effect:"sun"}]},
+  {name:"Wisp",emoji:"🔥",color:"#3498db",words:[{word:"WATER",emoji:"💧",hint:"Splash it out!",effect:"duck"},{word:"RAIN",emoji:"🌧️",hint:"Cool rain!",effect:"duck"},{word:"WIND",emoji:"🌬️",hint:"Blow it away!",effect:"spring"}]},
+  {name:"Sky Phantom",emoji:"💀",color:"#bdc3c7",words:[{word:"SMILE",emoji:"😊",hint:"Make it happy!",effect:"song"},{word:"JOKE",emoji:"😂",hint:"Funny joke!",effect:"song"},{word:"HUG",emoji:"🤗",hint:"Warm hug!",effect:"song"}]},
+  {name:"Lost Spirit",emoji:"🫥",color:"#95a5a6",words:[{word:"MAP",emoji:"🗺️",hint:"Show the way!",effect:"bed"},{word:"HOME",emoji:"🏠",hint:"Guide it home!",effect:"bed"},{word:"LIGHT",emoji:"💡",hint:"Bright idea!",effect:"lamp"}]}
+];
+
+const THEMES = [
+  {name:"Vehicles & Transportations",words:[
+    {word:"PLANE",emoji:"✈️",hint:"Flies in the sky!"},{word:"BOAT",emoji:"⛵",hint:"Sails on water!"},{word:"CAR",emoji:"🚗",hint:"Drives on roads!"},
+    {word:"TRAIN",emoji:"🚆",hint:"Runs on tracks!"},{word:"BICYCLE",emoji:"🚲",hint:"Two wheels you pedal!"},{word:"BUS",emoji:"🚌",hint:"Carries many people!"},
+    {word:"LORRY",emoji:"🚚",hint:"Delivers goods!"},{word:"BIKE",emoji:"🏍️",hint:"Motor bike!"},
+    {word:"CANOE",emoji:"🛶",hint:"Small narrow boat!"},{word:"SHIP",emoji:"🚢",hint:"Big boat for ocean!"},{word:"ROCKET",emoji:"🚀",hint:"Flies to space!"},{word:"JET",emoji:"🛫",hint:"Fast airplane!"}
+  ]},
+  {name:"Fruits & Vegetables",words:[
+    {word:"ORANGE",emoji:"🍊",hint:"Sweet citrus fruit!"},{word:"APPLE",emoji:"🍎",hint:"Red or green fruit!"},{word:"BANANA",emoji:"🍌",hint:"Yellow curved fruit!"},
+    {word:"PAPAYA",emoji:"🍈",hint:"Tropical orange fruit!"},{word:"WATERMELON",emoji:"🍉",hint:"Big green and red fruit!"},{word:"STRAWBERRY",emoji:"🍓",hint:"Red berry with seeds!"},
+    {word:"MANGO",emoji:"🥭",hint:"Sweet tropical fruit!"},{word:"CORN",emoji:"🌽",hint:"Yellow vegetable!"},{word:"BEAN",emoji:"🫘",hint:"Small seed vegetable!"},
+    {word:"CHILLI",emoji:"🌶️",hint:"Spicy red pepper!"},{word:"CARROT",emoji:"🥕",hint:"Orange root vegetable!"},{word:"SPINACH",emoji:"🥬",hint:"Green leafy vegetable!"},
+    {word:"BROCCOLI",emoji:"🥦",hint:"Green tree-like vegetable!"},{word:"PUMPKIN",emoji:"🎃",hint:"Big orange squash!"},{word:"MUSHROOM",emoji:"🍄",hint:"Fungus that grows in damp places!"}
+  ]},
+  {name:"Animals",words:[
+    {word:"HORSE",emoji:"🐴",hint:"Fast four-legged animal!"},{word:"GOAT",emoji:"🐐",hint:"Animal with horns!"},{word:"CAT",emoji:"🐱",hint:"Small pet that meows!"},
+    {word:"DOG",emoji:"🐶",hint:"Loyal pet that barks!"},{word:"FROG",emoji:"🐸",hint:"Green amphibian that jumps!"},{word:"DUCK",emoji:"🦆",hint:"Bird that swims and quacks!"},
+    {word:"BIRD",emoji:"🐦",hint:"Animal with wings and feathers!"},{word:"ELEPHANT",emoji:"🐘",hint:"Big animal with a trunk!"},{word:"TIGER",emoji:"🐯",hint:"Orange cat with black stripes!"},
+    {word:"BEAR",emoji:"🐻",hint:"Big furry animal!"},{word:"FISH",emoji:"🐟",hint:"Lives in water and swims!"},{word:"MONKEY",emoji:"🐒",hint:"Climbs trees and eats bananas!"},
+    {word:"RABBIT",emoji:"🐰",hint:"Small animal with long ears!"},{word:"TURTLE",emoji:"🐢",hint:"Slow animal with a shell!"},{word:"CROCODILE",emoji:"🐊",hint:"Big reptile with sharp teeth!"},
+    {word:"LION",emoji:"🦁",hint:"King of the jungle!"}
+  ]},
+  {name:"Stationary & Tool",words:[
+    {word:"PENCIL",emoji:"📝",hint:"Tool for writing!"},{word:"ERASER",emoji:"🧼",hint:"Removes pencil marks!"},{word:"RULER",emoji:"📏",hint:"Measures length!"},
+    {word:"BOOK",emoji:"📘",hint:"Made of pages to read!"},{word:"PAPER",emoji:"📄",hint:"Thin sheet for writing!"},{word:"TAPE",emoji:"🎞️",hint:"Sticky strip!"},
+    {word:"SCISSOR",emoji:"✂️",hint:"Cuts paper!"},{word:"HAMMER",emoji:"🔨",hint:"Hits nails!"},{word:"LADDER",emoji:"🪜",hint:"Climb up high!"},
+    {word:"SCREW",emoji:"🔩",hint:"Metal fastener!"},{word:"BUCKET",emoji:"🪣",hint:"Carries water!"},{word:"SHOVEL",emoji:"🪄",hint:"Digs dirt!"}
+  ]},
+  {name:"Home Furnitures",words:[
+    {word:"BED",emoji:"🛏️",hint:"Place to sleep!"},{word:"CHAIR",emoji:"🪑",hint:"Something to sit on!"},{word:"TABLE",emoji:"🪑",hint:"Flat surface!"},
+    {word:"DOOR",emoji:"🚪",hint:"Entry to a room!"},{word:"LAMP",emoji:"💡",hint:"Gives light!"},{word:"CLOCK",emoji:"🕒",hint:"Tells time!"},
+    {word:"SOFA",emoji:"🛋️",hint:"Comfortable seat!"},{word:"SPOON",emoji:"🥄",hint:"Used for eating!"},{word:"KNIFE",emoji:"🔪",hint:"Cuts food!"},
+    {word:"PLATE",emoji:"🍽️",hint:"Holds food!"},{word:"FAN",emoji:"🌀",hint:"Blows air!"},{word:"MATTRESS",emoji:"🛏️",hint:"Soft bed cushion!"},
+    {word:"MIRROR",emoji:"🪞",hint:"Shows reflection!"},{word:"WINDOW",emoji:"🪟",hint:"Lets light in!"}
+  ]},
+  {name:"Color & Shape",words:[
+    {word:"RED",emoji:"🔴",hint:"A bright color!"},{word:"BLUE",emoji:"🔵",hint:"Color of sky!"},{word:"PURPLE",emoji:"🟣",hint:"Mix of red and blue!"},
+    {word:"GREEN",emoji:"🟢",hint:"Color of grass!"},{word:"YELLOW",emoji:"🟡",hint:"Color of sun!"},{word:"GOLD",emoji:"🟡",hint:"Shiny yellow metal!"},
+    {word:"PINK",emoji:"🟣",hint:"Light red color!"},{word:"SQUARE",emoji:"🟦",hint:"Four equal sides!"},{word:"CIRCLE",emoji:"🔵",hint:"Round shape!"},
+    {word:"RECTANGLE",emoji:"🟨",hint:"Four sides, two long!"},{word:"HEART",emoji:"❤️",hint:"Shape of love!"},{word:"OVAL",emoji:"🟡",hint:"Egg-like shape!"}
+  ]},
+  {name:"Emoji & Feelings",words:[
+    {word:"SAD",emoji:"😢",hint:"Unhappy feeling!"},{word:"HAPPY",emoji:"😊",hint:"Joyful feeling!"},{word:"SICK",emoji:"🤢",hint:"Not well feeling!"},
+    {word:"ANGRY",emoji:"😠",hint:"Mad feeling!"},{word:"SCARED",emoji:"😱",hint:"Frightened feeling!"},{word:"TIRED",emoji:"😴",hint:"Sleepy feeling!"},
+    {word:"EXCITED",emoji:"🤩",hint:"Very happy feeling!"},{word:"SURPRISED",emoji:"😲",hint:"Unexpected feeling!"},{word:"NERVOUS",emoji:"😬",hint:"Worried feeling!"},
+    {word:"SLEEPY",emoji:"💤",hint:"Want to sleep feeling!"}
+  ]}
+];
+
+const LEVEL_POOLS = [
+  { // L1 Vehicles
+    tools: [
+      {word:"BOAT",emoji:"⛵",hint:"A floating vessel to sail across.",materials:[{word:"WOOD",emoji:"🪵",hint:"Material from trees!"},{word:"SAIL",emoji:"⛵",hint:"Cloth to catch the wind!"},{word:"ROPE",emoji:"🪢",hint:"Twisted fibers to tie!"}]},
+      {word:"SHIP",emoji:"🚢",hint:"A big ocean vessel.",materials:[{word:"STEEL",emoji:"🔩",hint:"Strong grey metal!"},{word:"SAIL",emoji:"⛵",hint:"Cloth to catch the wind!"},{word:"ANCHOR",emoji:"⚓",hint:"Heavy hook!"}]},
+      {word:"CANOE",emoji:"🛶",hint:"A small narrow boat.",materials:[{word:"WOOD",emoji:"🪵",hint:"Material from trees!"},{word:"PADDLE",emoji:"🏓",hint:"Used to row!"},{word:"ROPE",emoji:"🪢",hint:"Twisted fibers to tie!"}]},
+      {word:"PLANE",emoji:"✈️",hint:"Flies above the sea.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong body!"},{word:"WING",emoji:"🪽",hint:"To fly!"},{word:"ENGINE",emoji:"⚙️",hint:"Motor!"}]},
+      {word:"JET",emoji:"🛫",hint:"Super fast flyer.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong body!"},{word:"WING",emoji:"🪽",hint:"To fly!"},{word:"FUEL",emoji:"⛽",hint:"To power it!"}]},
+      {word:"ROCKET",emoji:"🚀",hint:"Blasts into the sky.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong body!"},{word:"FUEL",emoji:"⛽",hint:"To power it!"},{word:"FIRE",emoji:"🔥",hint:"Blast off!"}]}
+    ],
+    rewardPool: [
+      {id:"bag",name:"Bag",icon:"🎒",type:"bag",desc:"Carry your bag"},
+      {id:"trolley",name:"Trolley",icon:"🛒",type:"bag",desc:"Push your trolley"}
+    ]
+  },
+  { // L2 Fruits
+    tools: [
+      {word:"LADDER",emoji:"🪜",hint:"Steps to climb up.",materials:[{word:"WOOD",emoji:"🪵",hint:"Material from trees!"},{word:"ROPE",emoji:"🪢",hint:"Twisted fibers!"},{word:"NAIL",emoji:"🔩",hint:"Small metal spike!"}]},
+      {word:"AXE",emoji:"🪓",hint:"Cut the tree down.",materials:[{word:"STEEL",emoji:"🔩",hint:"Sharp metal blade!"},{word:"WOOD",emoji:"🪵",hint:"Handle from tree!"},{word:"ROPE",emoji:"🪢",hint:"To tie it!"}]},
+      {word:"STICK",emoji:"🪵",hint:"Knock fruit down.",materials:[{word:"BRANCH",emoji:"🌿",hint:"From a tree!"},{word:"KNIFE",emoji:"🔪",hint:"Cut the branch!"},{word:"STRING",emoji:"🧵",hint:"Tie it together!"}]},
+      {word:"ROPE",emoji:"🪢",hint:"Swing up the tree.",materials:[{word:"FIBER",emoji:"🌾",hint:"Plant strands!"},{word:"TWIST",emoji:"🌀",hint:"Turn it together!"},{word:"KNOT",emoji:"🪢",hint:"Tie it secure!"}]},
+      {word:"NET",emoji:"🥅",hint:"Catch the fruit.",materials:[{word:"STRING",emoji:"🧵",hint:"Thread!"},{word:"STICK",emoji:"🪵",hint:"Wood frame!"},{word:"KNOT",emoji:"🪢",hint:"Tie the strings!"}]},
+      {word:"HOOK",emoji:"🪝",hint:"Pull the branch.",materials:[{word:"STEEL",emoji:"🔩",hint:"Strong metal!"},{word:"WOOD",emoji:"🪵",hint:"Handle!"},{word:"ROPE",emoji:"🪢",hint:"To pull!"}]}
+    ],
+    rewardPool: [
+      {id:"apple",name:"Apple",icon:"🍎",type:"heal30",desc:"+30% health"},
+      {id:"orange",name:"Orange",icon:"🍊",type:"heal30",desc:"+30% health"}
+    ]
+  },
+  { // L3 Animals - caged
+    tools: [
+      {word:"HAMMER",emoji:"🔨",hint:"Smash the lock!",materials:[{word:"STEEL",emoji:"🔩",hint:"Hard metal!"},{word:"WOOD",emoji:"🪵",hint:"Handle!"},{word:"IRON",emoji:"⛓️",hint:"Forged strong!"}]},
+      {word:"CUTTER",emoji:"✂️",hint:"Cut the cage wire.",materials:[{word:"STEEL",emoji:"🔩",hint:"Sharp metal!"},{word:"SPRING",emoji:"🌀",hint:"Bouncy part!"},{word:"GRIP",emoji:"🧤",hint:"Hand hold!"}]},
+      {word:"KEY",emoji:"🗝️",hint:"Unlock the cage.",materials:[{word:"IRON",emoji:"⛓️",hint:"Strong grey metal!"},{word:"MOLD",emoji:"🧱",hint:"Shape the metal!"},{word:"FILE",emoji:"🪚",hint:"Smooth the edges!"}]},
+      {word:"PLIERS",emoji:"🔧",hint:"Twist the lock.",materials:[{word:"STEEL",emoji:"🔩",hint:"Strong metal!"},{word:"HINGE",emoji:"⚙️",hint:"Pivot joint!"},{word:"GRIP",emoji:"🧤",hint:"Hand hold!"}]},
+      {word:"CROWBAR",emoji:"🔨",hint:"Pry the door.",materials:[{word:"IRON",emoji:"⛓️",hint:"Strong rod!"},{word:"BEND",emoji:"🌀",hint:"Curved tip!"},{word:"GRIP",emoji:"🧤",hint:"Hand hold!"}]},
+      {word:"WRENCH",emoji:"🔧",hint:"Loosen the bolts.",materials:[{word:"STEEL",emoji:"🔩",hint:"Strong metal!"},{word:"SHAPE",emoji:"⚙️",hint:"Turn with jaw!"},{word:"HANDLE",emoji:"🪵",hint:"Long grip!"}]}
+    ],
+    rewardPool: [
+      {id:"bird",name:"Bird",icon:"🐦",type:"bird",desc:"Ride at ghost height"},
+      {id:"goose",name:"Goose",icon:"🦢",type:"bird",desc:"Ride at ghost height"}
+    ]
+  },
+  { // L4 dark cave
+    tools: [
+      {word:"FIRE",emoji:"🔥",hint:"Light the dark.",materials:[{word:"WOOD",emoji:"🪵",hint:"Dry sticks!"},{word:"SPARK",emoji:"⚡",hint:"Ignite it!"},{word:"AIR",emoji:"💨",hint:"Feed the flame!"}]},
+      {word:"LAMP",emoji:"🪔",hint:"A glass lantern with oil.",materials:[{word:"GLASS",emoji:"🫙",hint:"Clear container!"},{word:"OIL",emoji:"🛢️",hint:"Fuel to burn!"},{word:"WICK",emoji:"🧵",hint:"String to light!"}]},
+      {word:"TORCH",emoji:"🔥",hint:"A handheld flame.",materials:[{word:"STICK",emoji:"🪵",hint:"A piece of wood!"},{word:"CLOTH",emoji:"🧻",hint:"Fabric for the head!"},{word:"FIRE",emoji:"🔥",hint:"To make it burn!"}]},
+      {word:"CANDLE",emoji:"🕯️",hint:"Small wax light.",materials:[{word:"WAX",emoji:"🕯️",hint:"Melty stuff!"},{word:"WICK",emoji:"🧵",hint:"String to burn!"},{word:"FIRE",emoji:"🔥",hint:"Ignite!"}]},
+      {word:"LANTERN",emoji:"🏮",hint:"Portable light.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong frame!"},{word:"GLASS",emoji:"🫙",hint:"See-through panel!"},{word:"OIL",emoji:"🛢️",hint:"Fuel to burn!"}]},
+      {word:"FLASHLIGHT",emoji:"🔦",hint:"Battery powered beam.",materials:[{word:"METAL",emoji:"🔩",hint:"Case!"},{word:"BATTERY",emoji:"🔋",hint:"Powers it!"},{word:"BULB",emoji:"💡",hint:"Lights up!"}]}
+    ],
+    rewardPool: [
+      {id:"fire",name:"Fire",icon:"🔥",type:"boss_fire",desc:"Attack: -0.5% dmg, swaps with weapon"},
+      {id:"lamp",name:"Lamp",icon:"🪔",type:"boss_fire",desc:"Attack: -0.5% dmg, swaps with weapon"}
+    ]
+  },
+  { // L5 locked door
+    tools: [
+      {word:"KEY",emoji:"🗝️",hint:"Unlock the door.",materials:[{word:"IRON",emoji:"⛓️",hint:"Strong grey metal!"},{word:"MOLD",emoji:"🧱",hint:"Shape the metal!"},{word:"FILE",emoji:"🪚",hint:"Smooth the edges!"}]},
+      {word:"SAW",emoji:"🪚",hint:"Cut through wood.",materials:[{word:"STEEL",emoji:"🔩",hint:"Sharp blade!"},{word:"TEETH",emoji:"⚙️",hint:"Edge for cutting!"},{word:"HANDLE",emoji:"🪵",hint:"Grip!"}]},
+      {word:"DRILL",emoji:"🔩",hint:"Bore a hole.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong body!"},{word:"MOTOR",emoji:"⚙️",hint:"Spins!"},{word:"BIT",emoji:"🔧",hint:"Drills!"}]},
+      {word:"SCREWDRIVER",emoji:"🪛",hint:"Turn screws.",materials:[{word:"STEEL",emoji:"🔩",hint:"Shaft!"},{word:"HANDLE",emoji:"🪵",hint:"Grip!"},{word:"TIP",emoji:"🔧",hint:"Screw head!"}]},
+      {word:"AXE",emoji:"🪓",hint:"Chop through the wood.",materials:[{word:"STEEL",emoji:"🔩",hint:"Sharp metal blade!"},{word:"WOOD",emoji:"🪵",hint:"Handle from tree!"},{word:"LEATHER",emoji:"🟫",hint:"Grip wrap!"}]},
+      {word:"HAMMER",emoji:"🔨",hint:"Smash the lock!",materials:[{word:"STEEL",emoji:"🔩",hint:"Hard metal!"},{word:"WOOD",emoji:"🪵",hint:"Handle!"},{word:"IRON",emoji:"⛓️",hint:"Forged strong!"}]}
+    ],
+    rewardPool: [
+      {id:"shield",name:"Shield",icon:"🛡️",type:"boss_shield",desc:"0% damage taken, swaps with weapon"}
+    ]
+  },
+  { // L6 rainbow
+    tools: [
+      {word:"BRUSH",emoji:"🖌️",hint:"Paint the rainbow away.",materials:[{word:"BRISTLE",emoji:"🌾",hint:"Soft hairs!"},{word:"STICK",emoji:"🪵",hint:"Wooden handle!"},{word:"GLUE",emoji:"🫧",hint:"Stick them together!"}]},
+      {word:"ERASER",emoji:"🧼",hint:"Erase the rainbow.",materials:[{word:"RUBBER",emoji:"🧴",hint:"Soft bouncy stuff!"},{word:"CLOTH",emoji:"🧻",hint:"Wipe clean!"},{word:"OIL",emoji:"🛢️",hint:"Lifts colours!"}]},
+      {word:"SPRAY",emoji:"💨",hint:"Spray the colours away.",materials:[{word:"CAN",emoji:"🥫",hint:"Metal container!"},{word:"VALVE",emoji:"⚙️",hint:"Opens the spray!"},{word:"LIQUID",emoji:"💧",hint:"The paint!"}]},
+      {word:"SPONGE",emoji:"🧽",hint:"Soak up the colours.",materials:[{word:"FIBER",emoji:"🌾",hint:"Soft strands!"},{word:"WATER",emoji:"💧",hint:"Absorbs!"},{word:"HANDLE",emoji:"🪵",hint:"Grip!"}]},
+      {word:"MOP",emoji:"🧹",hint:"Wipe the rainbow.",materials:[{word:"STRINGS",emoji:"🧵",hint:"Soft strands!"},{word:"STICK",emoji:"🪵",hint:"Wooden handle!"},{word:"WATER",emoji:"💧",hint:"Wet mop!"}]},
+      {word:"CLOTH",emoji:"🧻",hint:"Wipe the rainbow.",materials:[{word:"FABRIC",emoji:"🧵",hint:"Soft weave!"},{word:"WATER",emoji:"💧",hint:"Wet cloth!"},{word:"BUCKET",emoji:"🪣",hint:"Holds water!"}]}
+    ],
+    rewardPool: [
+      {id:"medicine",name:"Medicine",icon:"💊",type:"heal25",desc:"+25% health"}
+    ]
+  },
+  { // L7 big fire
+    tools: [
+      {word:"WATER",emoji:"💧",hint:"Splash on the fire.",materials:[{word:"BUCKET",emoji:"🪣",hint:"Holds water!"},{word:"WELL",emoji:"🕳️",hint:"Source of water!"},{word:"ROPE",emoji:"🪢",hint:"Pull the bucket!"}]},
+      {word:"HOSE",emoji:"🚿",hint:"Spray the fire.",materials:[{word:"RUBBER",emoji:"🧴",hint:"Flexible tube!"},{word:"PIPE",emoji:"🪈",hint:"Carries water!"},{word:"WATER",emoji:"💧",hint:"Flows through!"}]},
+      {word:"RAIN",emoji:"🌧️",hint:"Wait for rain.",materials:[{word:"CLOUD",emoji:"☁️",hint:"Gathers water!"},{word:"WIND",emoji:"🌬️",hint:"Blows the cloud!"},{word:"COLD",emoji:"❄️",hint:"Chills to rain!"}]},
+      {word:"BUCKET",emoji:"🪣",hint:"Carry water to fire.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong body!"},{word:"HANDLE",emoji:"🪵",hint:"Grip!"},{word:"WATER",emoji:"💧",hint:"Fill it up!"}]},
+      {word:"SAND",emoji:"🏖️",hint:"Smother the fire.",materials:[{word:"ROCK",emoji:"🪨",hint:"Ground up!"},{word:"SCOOP",emoji:"🥄",hint:"Grab it!"},{word:"BAG",emoji:"👝",hint:"Carry it!"}]},
+      {word:"BLANKET",emoji:"🛏️",hint:"Smother the fire.",materials:[{word:"FABRIC",emoji:"🧵",hint:"Soft cloth!"},{word:"WATER",emoji:"💧",hint:"Damp it!"},{word:"FOLD",emoji:"📦",hint:"Layered!"}]}
+    ],
+    rewardPool: [
+      {id:"water",name:"Water",icon:"💧",type:"boss_water",desc:"Attack: -0.5% dmg, swaps with weapon"},
+      {id:"rain",name:"Rain",icon:"🌧️",type:"boss_water",desc:"Attack: -0.5% dmg, swaps with weapon"}
+    ]
+  },
+  { // L8 Boss
+    isBossLevel: true,
+    weaponPool: [
+      {word:"SWORD",emoji:"⚔️",hint:"A sharp blade for battle.",materials:[{word:"STEEL",emoji:"🔩",hint:"Super strong metal!"},{word:"FORGE",emoji:"🏭",hint:"Hot fire workshop!"},{word:"HAMMER",emoji:"🔨",hint:"To shape the blade!"}]},
+      {word:"BOW",emoji:"🏹",hint:"Shoot arrows from afar.",materials:[{word:"WOOD",emoji:"🪵",hint:"Flexible branch!"},{word:"STRING",emoji:"🧵",hint:"Bowstring!"},{word:"ARROW",emoji:"🏹",hint:"Pointed projectile!"}]},
+      {word:"RIFLE",emoji:"🔫",hint:"A long shooting gun.",materials:[{word:"METAL",emoji:"🔩",hint:"Strong barrel!"},{word:"WOOD",emoji:"🪵",hint:"Stock grip!"},{word:"LENS",emoji:"🔍",hint:"Aim scope!"}]},
+      {word:"SPEAR",emoji:"🗡️",hint:"A long pointed weapon.",materials:[{word:"WOOD",emoji:"🪵",hint:"Long shaft!"},{word:"STEEL",emoji:"🔩",hint:"Sharp tip!"},{word:"ROPE",emoji:"🪢",hint:"Bind it!"}]},
+      {word:"HAMMER",emoji:"🔨",hint:"Smash the dragon!",materials:[{word:"WOOD",emoji:"🪵",hint:"Handle!"},{word:"IRON",emoji:"⛓️",hint:"Heavy head!"},{word:"LEATHER",emoji:"🟫",hint:"Grip wrap!"}]},
+      {word:"TRIDENT",emoji:"🔱",hint:"Three-pronged weapon.",materials:[{word:"GOLD",emoji:"🟡",hint:"Shiny metal!"},{word:"STEEL",emoji:"🔩",hint:"Strong prongs!"},{word:"PEARL",emoji:"🫧",hint:"Ocean gem!"}]}
+    ]
+  }
+];
+
+let level = null, solved = false, summonAnim = 0, chosenOption = null, recipeStep = 0, craftingStarted = false;
+let enemies = [], activeEnemy = null, enemySpawnTimer = 0, enemiesSpawnedThisWave = 0, enemiesSpawnedThisLevel = 0, enemyWaveNumber = 1, enemyDefeatedEffect = null;
+let ghosts = [], activeGhost = null, ghostSpawnTimer = 0, ghostsSpawnedThisLevel = 0, ghostsDefeatedThisLevel = 0, ghostDefeatedEffect = null;
+let bossTriggered = false;
+let levelReward = null, rewardObj = null;
+
+function getThemeWordForLevel(){
+  const pool = THEMES[state.level].words.filter(w => !state.usedThemeWords.includes(w.word));
+  if (pool.length === 0){ state.usedThemeWords = []; return getThemeWordForLevel(); }
+  const w = pool[Math.floor(Math.random()*pool.length)];
+  state.usedThemeWords.push(w.word);
+  return {word:w.word, emoji:w.emoji, hint:w.hint, effect:"theme"};
+}
+
+function pickThreeTools(prevSets){
+  const pool = LEVEL_POOLS[state.level].tools || LEVEL_POOLS[state.level].weaponPool || [];
+  if (state.level === 7) {
+    // Boss: pick 3 random weapons
+    let attempts = 0;
+    while(attempts < 20){
+      const shuffled = pool.slice().sort(()=>Math.random()-0.5);
+      const pick = shuffled.slice(0, 3);
+      const key = pick.map(p=>p.word).sort().join('|');
+      if (!prevSets.includes(key)){
+        state.prevToolSets.push(key);
+        if (state.prevToolSets.length > 5) state.prevToolSets.shift();
+        return pick;
+      }
+      attempts++;
+    }
+    return pool.slice().sort(()=>Math.random()-0.5).slice(0, 3);
+  }
+  let attempts = 0;
+  while(attempts < 20){
+    const shuffled = pool.slice().sort(()=>Math.random()-0.5);
+    const pick = shuffled.slice(0, 3);
+    const key = pick.map(p=>p.word).sort().join('|');
+    if (!prevSets.includes(key)){
+      state.prevToolSets.push(key);
+      if (state.prevToolSets.length > 5) state.prevToolSets.shift();
+      return pick;
+    }
+    attempts++;
+  }
+  return pool.slice().sort(()=>Math.random()-0.5).slice(0, 3);
+}
+
+function buildLevel(idx){
+  const base = {
+    name:["Cross the Sea","Fruit Tree","Safari Zoo","Dark Cave","Locked Door","Rainbow Barrier","Big Fire","Boss Dragon"][idx],
+    theme: idx===0?"grass":idx===1?"grass":idx===2?"grass":idx===3?"cave":idx===4?"castle":idx===5?"sky":idx===6?"cave":"castle",
+    length: idx===7?1900:3000,
+    obstacleX: idx===7?1380:620 + idx*10,
+    gateX: idx===7?GATE_X:2600,
+    enemyCount: [4,5,6,7,8,9,10,0][idx],
+    ghostCount: [2,2,3,3,3,4,4,0][idx],
+    isBossLevel: idx===7,
+    intro: ["A wide sea blocks the path!","A tall fruit tree blocks the path!","A caged animal needs freeing!","It's pitch black!","A locked door blocks the way!","A rainbow blocks the path!","A big fire blocks the path!","A Giant Dragon blocks the way!"][idx],
+    obstaclePrompt: ["A wide sea blocks the path! Choose a vehicle to cross.","A tall fruit tree blocks the path! Choose a tool.","A wild animal is caged! Choose a tool to free it.","It's pitch black! Choose a light source.","A locked door blocks the way! Choose a tool.","A giant rainbow blocks the way! Choose a tool.","A big fire blocks the way! Choose a tool.","The Giant Dragon awaits! Choose a weapon."][idx]
+  };
+  base.options = pickThreeTools(state.prevToolSets);
+  return base;
+}
+
+let audioCtx = null;
+function initAudio(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume(); }
+function beep(freq,dur,type='square',vol=0.08){ initAudio(); try{ const o=audioCtx.createOscillator(),g=audioCtx.createGain(); o.type=type;o.frequency.value=freq; g.gain.setValueAtTime(vol,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur); o.connect(g);g.connect(audioCtx.destination); o.start();o.stop(audioCtx.currentTime+dur); }catch(e){} }
+function sfxJump(){ beep(320,0.08); setTimeout(()=>beep(520,0.1),40); }
+function sfxClick(){ beep(600,0.05,'square',0.05); }
+function sfxCorrect(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.12),i*90)); }
+function sfxWrong(){ beep(200,0.15,'sawtooth'); setTimeout(()=>beep(150,0.2,'sawtooth'),120); }
+function sfxWin(){ [523,659,784,1047,1319,1568].forEach((f,i)=>setTimeout(()=>beep(f,0.15),i*100)); }
+function sfxChoose(){ beep(700,0.1,'triangle'); setTimeout(()=>beep(950,0.15,'triangle'),80); }
+function sfxPop(){ beep(880,0.07,'sine',0.09); setTimeout(()=>beep(1320,0.09,'sine',0.08),50); }
+function sfxAlarm(){ beep(440,0.1,'sawtooth',0.1); setTimeout(()=>beep(330,0.15,'sawtooth',0.1),110); }
+function sfxGhost(){ beep(520,0.12,'sine',0.09); setTimeout(()=>beep(392,0.18,'sine',0.08),110); }
+function sfxFire(){ beep(180,0.18,'sawtooth',0.1); setTimeout(()=>beep(110,0.22,'sawtooth',0.09),90); }
+function sfxArrow(){ beep(920,0.06,'triangle',0.09); setTimeout(()=>beep(1300,0.07,'triangle',0.08),35); }
+function sfxZap(){ beep(1400,0.06,'sawtooth',0.09); setTimeout(()=>beep(700,0.12,'sawtooth',0.09),40); }
+function sfxHitDragon(){ beep(260,0.1,'square',0.11); setTimeout(()=>beep(170,0.14,'sawtooth',0.09),60); }
+function sfxSlam(){ beep(130,0.14,'sawtooth',0.11); setTimeout(()=>beep(90,0.16,'square',0.1),60); }
+function sfxAdib(){ [660,880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,0.1,'triangle',0.09),i*60)); }
+function sfxCrit(){ beep(880,0.12,'square',0.12); setTimeout(()=>beep(660,0.14,'square',0.12),110); setTimeout(()=>beep(440,0.18,'square',0.12),220); }
+function sfxReunion(){ [523,587,659,784,880,1047,1175,1319].forEach((f,i)=>setTimeout(()=>beep(f,0.18,'triangle',0.11),i*90)); }
+function sfxCoinBig(){ [988,1175,1568].forEach((f,i)=>setTimeout(()=>beep(f,0.12,'triangle',0.11),i*70)); }
+function sfxCoinSmall(){ beep(1047,0.07,'triangle',0.09); setTimeout(()=>beep(1319,0.09,'triangle',0.08),50); }
+function sfxCoinSpend(){ beep(700,0.08,'sine',0.08); setTimeout(()=>beep(500,0.1,'sine',0.07),60); }
+function sfxPickup(){ [880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,0.1,'triangle',0.09),i*50)); }
+function speak(text, rate=0.95){ if(!window.speechSynthesis) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(text); u.lang='en-US'; u.rate=rate; u.pitch=1.2; speechSynthesis.speak(u); }
+
+function resetPersistentSlots(){ /* removed UI */ }
+function showToast(text, duration=1400){ const t=document.getElementById('level-toast'); t.textContent=text; t.classList.add('show'); if(duration>0) setTimeout(()=>t.classList.remove('show'), duration); }
+function hideToast(){ document.getElementById('level-toast').classList.remove('show'); }
+
+function awardCoins(amount){
+  state.coins += amount;
+  updateHUD();
+  updateHintButtonState();
+  spawnCoinPopup(hero.x + hero.w/2, hero.y - 30, '+' + amount + ' 🪙', amount >= 2 ? '#ffd700' : '#ffeaa7');
+  if (amount >= 2) sfxCoinBig(); else sfxCoinSmall();
+  spawnCoinSparks(hero.x + hero.w/2, hero.y - 10, amount >= 2 ? 6 : 4);
+}
+function spendCoin(){ if (state.coins <= 0) return false; state.coins -= 1; updateHUD(); updateHintButtonState(); sfxCoinSpend(); return true; }
+function spawnCoinPopup(x, y, text, color){ state.floaters.push({ x, y, text, color, life: 80, maxLife: 80, isCoin: true, size: 26 }); }
+function spawnCoinSparks(x, y, n){ for (let i = 0; i < n; i++){ const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3; state.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.5, life: 45, maxLife: 45, color: i % 2 === 0 ? '#ffd700' : '#ffeaa7', size: 4 + Math.random() * 3, star: false }); } }
+
+const HEALTH_PER_MISTAKE = 5;
+const HEALTH_LOW = 40;
+const HEALTH_CRIT = 20;
+
+function updateHealthUI(){
+  const box = document.getElementById('health-box');
+  const val = document.getElementById('life-val');
+  const fill = document.getElementById('life-fill');
+  if (!box || !val || !fill) return;
+  const p = Math.max(0, Math.min(100, state.health));
+  fill.style.width = p + '%';
+  box.classList.toggle('low', p < HEALTH_LOW && p >= HEALTH_CRIT);
+  box.classList.toggle('crit', p < HEALTH_CRIT && p > 0);
+  if (p < HEALTH_CRIT && p > 0) val.textContent = Math.round(p) + '% Very low!';
+  else if (p < HEALTH_LOW && p >= HEALTH_CRIT) val.textContent = Math.round(p) + '% Health low';
+  else if (p <= 0) val.textContent = '0%';
+  else val.textContent = Math.round(p) + '%';
+}
+function loseHealth(amount){
+  if (state.battleEnded || state.castleScene) return;
+  state.health = Math.max(0, state.health - amount);
+  state.damageFlash = 1;
+  updateHealthUI();
+  spawnFloater(hero.x + hero.w/2, hero.y - 40, '-' + amount + '% ❤️', '#e74c3c', 22);
+  if (state.health <= 0) { triggerGameOver(); return; }
+  if (state.health <= 30 && !state.criticalShown && state.battleActive && !state.helpCalled) showCriticalModal();
+}
+function healHealth(amount){
+  state.health = Math.min(100, state.health + amount);
+  updateHealthUI();
+  spawnFloater(hero.x + hero.w/2, hero.y - 40, '+' + amount + '% ❤️', '#2ecc71', 22);
+  sfxPickup();
+}
+function triggerGameOver(){
+  state.running = false; state.battleEnded = true; state.modalOpen = false;
+  document.getElementById('battle-banner').classList.remove('show');
+  document.querySelectorAll('#choice-modal,#spell-modal,#enemy-modal,#puzzle-modal,#critical-modal,#summon-modal,#gate-modal,#saved-modal').forEach(m=>m.classList.remove('show'));
+  const t = document.getElementById('level-toast');
+  t.textContent = '💔 GAME OVER — Health depleted!'; t.classList.add('show');
+  sfxWrong(); speak('Oh no! Your health ran out. Game over!');
+  setTimeout(() => {
+    t.classList.remove('show');
+    document.getElementById('win-screen').classList.remove('hidden');
+    document.getElementById('win-title').textContent = '💔 Game Over';
+    document.getElementById('win-stats').textContent = 'You reached level ' + (state.level + 1) + ' with ' + state.stars + ' stars and ' + state.coins + ' coins.';
+    document.getElementById('btn-again').textContent = '🔁 TRY AGAIN';
+  }, 1400);
+}
+
+function updateHintButtonState(){
+  const btn = document.getElementById('btn-hear');
+  const modalCoins = document.getElementById('modal-coins');
+  const coinBox = document.getElementById('hint-coin-box');
+  const gateBtn = document.getElementById('btn-gate-hear');
+  const gateCoins = document.getElementById('gate-modal-coins');
+  const gateCoinBox = document.getElementById('gate-coin-box');
+  if (modalCoins) modalCoins.textContent = state.coins;
+  if (gateCoins) gateCoins.textContent = state.coins;
+  if (coinBox) coinBox.classList.toggle('low', state.coins <= 0);
+  if (gateCoinBox) gateCoinBox.classList.toggle('low', state.coins <= 0);
+  if (!btn) return;
+  if (state.coins > 0){
+    btn.disabled = false; btn.textContent = '🔊 Hear Hint (-1 🪙)';
+    btn.classList.remove('btn-green'); btn.classList.add('btn-blue');
+    if (gateBtn){ gateBtn.disabled = false; gateBtn.textContent = '🔊 Hear Hint (-1 🪙)'; gateBtn.classList.remove('btn-green'); gateBtn.classList.add('btn-blue'); }
+  } else {
+    btn.disabled = false; btn.textContent = '🪙 Get more gold coin';
+    btn.classList.remove('btn-blue'); btn.classList.add('btn-green');
+    if (gateBtn){ gateBtn.disabled = false; gateBtn.textContent = '🪙 Get more gold coin'; gateBtn.classList.remove('btn-blue'); gateBtn.classList.add('btn-green'); }
+  }
+}
+
+function openChoiceModal(){
+  state.modalOpen = true;
+  const modal=document.getElementById('choice-modal');
+  document.getElementById('choice-title').textContent=level.choiceTitle || level.obstaclePrompt;
+  const row=document.getElementById('choice-row'); row.innerHTML='';
+  level.options.forEach((opt,idx)=>{
+    const btn=document.createElement('button'); btn.className='choice-opt';
+    btn.innerHTML='<div class="opt-emoji">'+opt.emoji+'</div><div class="opt-label">'+opt.word+'</div>';
+    btn.onclick=()=>chooseOption(idx,btn); row.appendChild(btn);
+  });
+  modal.classList.add('show');
+  setTimeout(()=>speak(level.obstaclePrompt),250);
+}
+function chooseOption(idx,btn){
+  sfxChoose();
+  const opt=level.options[idx];
+  btn.classList.add('fly-left');
+  speak('Great choice! ' + opt.word + '!');
+  setTimeout(()=>{
+    document.getElementById('choice-modal').classList.remove('show');
+    state.modalOpen = false;
+    chosenOption=opt; recipeStep=0; showCurrentSpellStep();
+  },680);
+}
+
+function openEnemyModal(enemyDef, isGhost){
+  state.modalOpen = true;
+  activeEnemy = enemyDef;
+  const modal = document.getElementById('enemy-modal');
+  document.getElementById('enemy-card').classList.remove('boss');
+  document.getElementById('enemy-title').textContent = enemyDef.name + (isGhost ? ' Appears!' : ' Blocks You!');
+  document.getElementById('enemy-desc').textContent = 'Spell the word to defeat it and earn +2 🪙!';
+  const row = document.getElementById('enemy-word-row');
+  row.innerHTML = '';
+  const themeWord = getThemeWordForLevel();
+  // ONE spelling challenge only - no choices
+  const btn = document.createElement('button');
+  btn.className = 'enemy-opt';
+  btn.innerHTML = '<div class="opt-emoji">'+themeWord.emoji+'</div><div class="opt-label">'+themeWord.word+'</div>';
+  btn.onclick = () => chooseEnemyWord(themeWord, btn, isGhost);
+  row.appendChild(btn);
+  modal.classList.add('show');
+  if (isGhost) sfxGhost(); else sfxAlarm();
+  setTimeout(()=>speak(enemyDef.name + '! Choose the word to stop it!'), 250);
+}
+function chooseEnemyWord(w, btn, isGhost){
+  sfxChoose();
+  btn.classList.add('fly-left');
+  speak(w.word + '! ' + w.hint);
+  setTimeout(()=>{
+    document.getElementById('enemy-modal').classList.remove('show');
+    state.modalOpen = false;
+    showEnemySpellStep(w, isGhost);
+  }, 650);
+}
+
+function openBossChallengeModal(){
+  state.modalOpen = true;
+  bossTriggered = true;
+  activeEnemy = { name: 'Giant Red Dragon' };
+  const modal = document.getElementById('enemy-modal');
+  document.getElementById('enemy-card').classList.add('boss');
+  document.getElementById('enemy-title').textContent = '🐉 BOSS BATTLE — Giant Dragon!';
+  document.getElementById('enemy-desc').textContent = 'Choose a weapon to build!';
+  const row = document.getElementById('enemy-word-row');
+  row.innerHTML = '';
+  const weapons = level.options; // 3 random weapons
+  weapons.forEach(w=>{
+    const btn = document.createElement('button');
+    btn.className = 'enemy-opt';
+    btn.innerHTML = '<div class="opt-emoji">'+w.emoji+'</div><div class="opt-label">'+w.word+'</div>';
+    btn.onclick = () => {
+      sfxChoose();
+      btn.classList.add('fly-left');
+      speak('Great! Let us build the ' + w.word + '!');
+      state.weaponChosen = w.word;
+      setTimeout(()=>{
+        document.getElementById('enemy-modal').classList.remove('show');
+        state.modalOpen = false;
+        startWeaponRecipe(w);
+      }, 600);
+    };
+    row.appendChild(btn);
+  });
+  modal.classList.add('show');
+  sfxAlarm();
+  setTimeout(()=>speak('Boss battle! Choose a weapon to build!'), 250);
+}
+
+let bossWeapon = null, bossRecipeStep = 0;
+function startWeaponRecipe(w){ bossWeapon = w; bossRecipeStep = 0; showCurrentBossSpellStep(); }
+function showCurrentBossSpellStep(){
+  if (bossRecipeStep < bossWeapon.materials.length){
+    const m = bossWeapon.materials[bossRecipeStep];
+    openSpellModal(m.word, m.emoji, m.hint, 'BOSS WEAPON ' + (bossRecipeStep+1) + ' of ' + bossWeapon.materials.length, false, 'boss_material', { index: bossRecipeStep });
+  } else {
+    openSpellModal(bossWeapon.word, bossWeapon.emoji, bossWeapon.hint, 'FINAL BOSS WEAPON', 'final', 'boss_final', {});
+  }
+}
+
+function showCriticalModal(){
+  if (state.criticalShown) return;
+  state.criticalShown = true; state.modalOpen = true;
+  document.getElementById('battle-banner').classList.remove('show');
+  document.getElementById('critical-modal').classList.add('show');
+  sfxCrit(); speak('Critical! Very low life! Do you want to continue fighting, or ask for help?');
+}
+function hideCriticalModal(){ document.getElementById('critical-modal').classList.remove('show'); state.modalOpen = false; }
+document.getElementById('btn-continue-fight').onclick = ()=>{
+  sfxClick(); hideCriticalModal();
+  document.getElementById('battle-banner').classList.remove('show');
+  showToast('🔥 Keep fighting!', 1200); speak('Keep fighting! Stay strong!');
+};
+document.getElementById('btn-ask-help').onclick = ()=>{
+  sfxClick(); hideCriticalModal();
+  document.getElementById('battle-banner').classList.remove('show');
+  startSummonChallenge();
+};
+
+function startSummonChallenge(){
+  summonIdx = 0; summonBusy = false;
+  document.getElementById('battle-banner').classList.remove('show');
+  document.getElementById('summon-modal').classList.add('show');
+  state.modalOpen = true;
+  loadSummonWord();
+  speak('Summon the help with these 5 words!');
+}
+function loadSummonWord(){
+  const item = SUMMON_WORDS[summonIdx];
+  activeWord = item.word; summonGuess = Array(item.word.length).fill(null); summonBusy = false;
+  document.getElementById('summon-badge').textContent = 'WORD ' + (summonIdx + 1) + ' of ' + SUMMON_WORDS.length;
+  document.getElementById('summon-emoji').textContent = item.emoji;
+  document.getElementById('summon-hint').textContent = item.hint;
+  document.getElementById('summon-feedback').textContent = '';
+  document.getElementById('summon-feedback').style.color = '#2c3e50';
+  const chars = item.word.split(''), abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  while (chars.length < item.word.length + 2) chars.push(abc[Math.floor(Math.random() * 26)]);
+  summonTiles = shuffle(chars).map((ch, i) => ({ char: ch, id: i, used: false }));
+  renderSummonUI();
+  setTimeout(()=>speak(item.hint.replace(/[^a-zA-Z ]/g,'') + '. ' + item.word), 220);
+}
+function renderSummonUI(){
+  const slotsEl = document.getElementById('summon-slots'); slotsEl.innerHTML = '';
+  summonGuess.forEach((t, i) => {
+    const d = document.createElement('div');
+    d.className = 'slot' + (t ? ' filled' : '');
+    d.textContent = t ? t.char : '';
+    d.onclick = () => summonRemoveLetter(i);
+    slotsEl.appendChild(d);
+  });
+  const tilesEl = document.getElementById('summon-tiles'); tilesEl.innerHTML = '';
+  summonTiles.forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'tile'; b.textContent = t.char;
+    b.disabled = t.used || summonBusy;
+    b.onclick = () => summonPickLetter(t.id);
+    tilesEl.appendChild(b);
+  });
+}
+function summonPickLetter(id){
+  if (summonBusy) return;
+  const emptyIdx = summonGuess.indexOf(null); if (emptyIdx < 0) return;
+  const tile = summonTiles.find(t => t.id === id); if (!tile || tile.used) return;
+  tile.used = true; summonGuess[emptyIdx] = tile;
+  sfxClick(); renderSummonUI();
+  if (!summonGuess.includes(null)) checkSummonSpell();
+}
+function summonRemoveLetter(i){ if (summonBusy || !summonGuess[i]) return; summonGuess[i].used = false; summonGuess[i] = null; document.getElementById('summon-feedback').textContent = ''; renderSummonUI(); }
+function summonClear(){ if (summonBusy) return; summonTiles.forEach(t => t.used = false); summonGuess.fill(null); document.getElementById('summon-feedback').textContent = ''; renderSummonUI(); }
+function checkSummonSpell(){
+  summonBusy = true;
+  const answer = summonGuess.map(t => t.char).join('');
+  const fb = document.getElementById('summon-feedback');
+  if (answer === activeWord){
+    fb.style.color = '#1e8449';
+    fb.textContent = '🎉 Correct! ' + activeWord + ' ' + SUMMON_WORDS[summonIdx].emoji;
+    sfxCorrect(); speak('Correct! ' + activeWord);
+    spawnStars(hero.x + hero.w/2, hero.y, 16);
+    setTimeout(() => {
+      summonIdx++;
+      if (summonIdx >= SUMMON_WORDS.length){
+        document.getElementById('summon-modal').classList.remove('show');
+        state.modalOpen = false;
+        sfxWin();
+        showToast('✨ All words spelled! Summoning Abang Adib!', 1800);
+        speak('All words spelled! Summoning Abang Adib!');
+        callAbangAdib();
+      } else loadSummonWord();
+    }, 950);
+  } else {
+    fb.style.color = '#e74c3c';
+    fb.textContent = '❌ Oops! -5% ❤️';
+    sfxWrong(); loseHealth(5);
+    document.querySelectorAll('#summon-slots .slot').forEach(s => s.classList.add('wrong'));
+    setTimeout(() => { summonClear(); summonBusy = false; }, 850);
+  }
+}
+document.getElementById('btn-summon-hear').onclick = ()=>{ sfxClick(); if (activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord); };
+document.getElementById('btn-summon-clear').onclick = ()=>{ sfxClick(); summonClear(); };
+function callAbangAdib(){
+  state.helpCalled = true;
+  adib.active = true; adib.arrived = false; adib.arriveT = 0;
+  adib.x = state.cameraX - 60; adib.y = GROUND_Y - 175;
+  adib.targetX = hero.x - 85;
+  adib.beamT = 0; adib.colorIdx = 0;
+  sfxAdib();
+  showToast('🦸 Abang Adib flies in to help!', 1800);
+  speak('Abang Adib is here to help!');
+}
+
+let activeWord='', guess=[], tiles=[], spellBusy=false, spellContext=null;
+
+function openSpellModal(word,emoji,hint,stepLabel,isFinal,ctxType,payload){
+  activeWord=word; guess=Array(word.length).fill(null); spellBusy=false;
+  spellContext = { type: ctxType, payload };
+  const badge = document.getElementById('step-badge');
+  badge.textContent = stepLabel;
+  badge.classList.remove('final','enemy','ghost','boss');
+  if (isFinal === 'final') badge.classList.add('final');
+  if (ctxType === 'enemy') badge.classList.add('enemy');
+  if (ctxType === 'ghost') badge.classList.add('ghost');
+  if (ctxType && ctxType.startsWith('boss')) badge.classList.add('boss');
+  document.getElementById('spell-emoji').textContent=emoji;
+  document.getElementById('spell-hint').textContent=hint;
+  document.getElementById('feedback').textContent='';
+  document.getElementById('feedback').style.color='#2c3e50';
+  const chars=word.split(''), abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  while(chars.length<word.length+2) chars.push(abc[Math.floor(Math.random()*26)]);
+  tiles=shuffle(chars).map((ch,i)=>({char:ch,id:i,used:false}));
+  renderSpellUI();
+  updateHintButtonState();
+  document.getElementById('spell-modal').classList.add('show');
+  state.modalOpen = true;
+  setTimeout(()=>speak(hint.replace(/[^a-zA-Z ]/g,'')),250);
+}
+
+function showCurrentSpellStep(){
+  if(!chosenOption) return;
+  if(recipeStep<chosenOption.materials.length){
+    const m=chosenOption.materials[recipeStep];
+    openSpellModal(m.word,m.emoji,m.hint,'MATERIAL '+(recipeStep+1)+' of '+chosenOption.materials.length,false,'material',{index:recipeStep});
+  }else{
+    openSpellModal(chosenOption.word,chosenOption.emoji,chosenOption.hint,'FINAL BUILD','final','final',{});
+  }
+}
+function showEnemySpellStep(w, isGhost){
+  const label = isGhost ? 'GHOST DEFENSE — +2 🪙' : 'ENEMY DEFENSE — +2 🪙';
+  openSpellModal(w.word, w.emoji, w.hint, label, false, isGhost ? 'ghost' : 'enemy', { enemyWord: w, isGhost: isGhost });
+}
+
+function renderSpellUI(){
+  const slotsEl=document.getElementById('slots'); slotsEl.innerHTML='';
+  guess.forEach((t,i)=>{
+    const d=document.createElement('div'); d.className='slot'+(t?' filled':''); d.textContent=t?t.char:'';
+    d.onclick=()=>removeLetter(i); slotsEl.appendChild(d);
+  });
+  const tilesEl=document.getElementById('tiles'); tilesEl.innerHTML='';
+  tiles.forEach(t=>{
+    const b=document.createElement('button'); b.className='tile'; b.textContent=t.char;
+    b.disabled=t.used||spellBusy; b.onclick=()=>pickLetter(t.id); tilesEl.appendChild(b);
+  });
+}
+function pickLetter(id){
+  if(spellBusy) return;
+  const emptyIdx=guess.indexOf(null); if(emptyIdx<0) return;
+  const tile=tiles.find(t=>t.id===id); if(!tile||tile.used) return;
+  tile.used=true; guess[emptyIdx]=tile; sfxClick(); renderSpellUI();
+  if(!guess.includes(null)) checkSpell();
+}
+function removeLetter(i){ if(spellBusy||!guess[i]) return; guess[i].used=false; guess[i]=null; document.getElementById('feedback').textContent=''; renderSpellUI(); }
+function clearSpell(){ if(spellBusy) return; tiles.forEach(t=>t.used=false); guess.fill(null); document.getElementById('feedback').textContent=''; renderSpellUI(); }
+function checkSpell(){
+  spellBusy=true;
+  const answer=guess.map(t=>t.char).join('');
+  const fb=document.getElementById('feedback');
+  if(answer===activeWord){
+    fb.style.color='#27ae60'; fb.textContent='🎉 Correct!'; sfxCorrect(); speak('Correct! '+activeWord);
+    spawnStars(hero.x+hero.w/2,hero.y,18);
+    setTimeout(()=>{ document.getElementById('spell-modal').classList.remove('show'); state.modalOpen=false; spellBusy=false; onSpellSuccess(); },950);
+  }else{
+    fb.style.color='#e74c3c';
+    fb.textContent='❌ Oops! -' + HEALTH_PER_MISTAKE + '% ❤️';
+    sfxWrong(); loseHealth(HEALTH_PER_MISTAKE);
+    document.querySelectorAll('.slot').forEach(s=>s.classList.add('wrong'));
+    setTimeout(()=>{ clearSpell(); spellBusy=false; },900);
+  }
+}
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function onSpellSuccess(){
+  if (spellContext && spellContext.type === 'boss_material'){
+    sfxPop(); bossRecipeStep++;
+    if (bossRecipeStep < bossWeapon.materials.length){
+      setTimeout(()=>showCurrentBossSpellStep(), 380);
+    } else {
+      setTimeout(()=>{
+        showToast('Now build the ' + bossWeapon.word + '!', 1200);
+        setTimeout(()=>showCurrentBossSpellStep(), 1250);
+      }, 380);
+    }
+    return;
+  }
+  if (spellContext && spellContext.type === 'boss_final'){ startFinalBattle(); return; }
+  if (spellContext && spellContext.type === 'ghost'){ defeatActiveGhost(spellContext.payload.enemyWord); return; }
+  if (spellContext && spellContext.type === 'enemy'){ defeatActiveEnemy(spellContext.payload.enemyWord); return; }
+  if (spellContext && spellContext.type === 'material'){
+    const mat = chosenOption.materials[spellContext.payload.index];
+    sfxPop(); recipeStep++;
+    if(recipeStep < chosenOption.materials.length){
+      setTimeout(()=>showCurrentSpellStep(), 420);
+    } else {
+      setTimeout(()=>{
+        const chosenWord = chosenOption.word;
+        speak('Great! Now let us make the ' + chosenWord.toLowerCase() + '!');
+        showToast('Now let us make the ' + chosenWord + '!', 1800);
+        setTimeout(()=>{ hideToast(); showCurrentSpellStep(); }, 1850);
+      }, 450);
+    }
+  } else if (spellContext && spellContext.type === 'final'){
+    triggerSummon();
+  } else if (spellContext && spellContext.type === 'gate_hour'){
+    state.gateSpelled = true;
+    setTimeout(()=>{
+      document.getElementById('gate-modal').classList.remove('show');
+      state.modalOpen = false;
+      nextLevel();
+    }, 900);
+  }
+}
+
+function triggerSummon(){
+  solved=true; summonAnim=1;
+  const lv=level;
+  spawnStars(lv.obstacleX,GROUND_Y-100,30);
+  spawnFloater(lv.obstacleX,GROUND_Y-160,'+'+chosenOption.word+'!','#ffd700');
+  state.stars++; updateHUD();
+  beep(880,0.15,'triangle',0.1); setTimeout(()=>beep(1175,0.25,'triangle',0.1),150);
+  if (lv.isBossLevel){
+    speak('You prepared the materials! Now dodge the dragon fireballs and reach the Giant Dragon!');
+    showToast('Dodge the fireballs! Reach the Dragon!', 1800);
+    setTimeout(()=>hideToast(), 1800);
+    fireballTimer = 30;
+  } else {
+    speak('Amazing! You built the ' + chosenOption.word.toLowerCase() + '! Now reach the reward!');
+    showToast('Built ' + chosenOption.word + '!', 1400);
+    setTimeout(()=>hideToast(), 1400);
+    enemiesSpawnedThisWave = 0; enemyWaveNumber = 1; enemySpawnTimer = 30;
+  }
+}
+
+function pickEnemyDef(){ return ENEMY_POOL[Math.floor(Math.random()*ENEMY_POOL.length)]; }
+function pickGhostDef(){ return GHOST_POOL[Math.floor(Math.random()*GHOST_POOL.length)]; }
+function getEnemySpawnDelay(){ const base = 48, levelFactor = Math.pow(0.88, state.level), waveFactor = Math.pow(0.97, enemiesSpawnedThisWave); return Math.max(16, base * levelFactor * waveFactor); }
+function getGhostSpawnDelay(){ const base = 130, levelFactor = Math.pow(0.9, state.level); return Math.max(45, base * levelFactor); }
+function spawnEnemy(){
+  if (!level) return;
+  const def = pickEnemyDef();
+  const enemy = { def, x: hero.x + W * 0.92 + Math.random() * 80, y: GROUND_Y - 46, w: 46, h: 46, vx: -1.6 - state.level * 0.12 - enemiesSpawnedThisWave * 0.05, resolved: false, passed: false, animT: 0, isGhost: false };
+  enemies.push(enemy); enemiesSpawnedThisWave++; enemiesSpawnedThisLevel++;
+  sfxAlarm();
+}
+function spawnGhost(){
+  if (!level) return;
+  const def = pickGhostDef();
+  const ghost = { def, x: hero.x + W * 0.95 + Math.random() * 60, y: GROUND_Y - 170 - Math.random() * 40, w: 44, h: 44, vx: -1.2 - state.level * 0.08, bobT: Math.random() * Math.PI * 2, resolved: false, passed: false, animT: 0, isGhost: true };
+  ghosts.push(ghost); ghostsSpawnedThisLevel++;
+  sfxGhost(); speak('A ghost! Jump into it!');
+}
+function defeatActiveEnemy(enemyWord){
+  if (!activeEnemy) return;
+  const e = enemies.find(en => !en.resolved) || { x: hero.x + 120, y: GROUND_Y - 46, def: activeEnemy };
+  e.resolved = true;
+  enemyDefeatedEffect = { effect: enemyWord.effect, emoji: enemyWord.emoji, x: e.x, y: e.y, t: 0 };
+  spawnStars(e.x, e.y, 22); sfxPop();
+  speak('Awesome! ' + enemyWord.word + '! The ' + activeEnemy.name + ' is defeated! Plus 2 gold coins!');
+  if (enemyWord.effect === 'star') hero.invincible = 180;
+  activeEnemy = null; awardCoins(2);
+}
+function defeatActiveGhost(enemyWord){
+  if (!activeGhost) return;
+  const g = ghosts.find(gh => !gh.resolved) || { x: hero.x + 120, y: GROUND_Y - 180, def: activeGhost };
+  g.resolved = true;
+  ghostDefeatedEffect = { effect: enemyWord.effect, emoji: enemyWord.emoji, x: g.x, y: g.y, t: 0 };
+  spawnStars(g.x, g.y, 22); sfxPop();
+  speak('Awesome! ' + enemyWord.word + '! The ' + activeGhost.name + ' is defeated! Plus 2 gold coins!');
+  if (enemyWord.effect === 'star') hero.invincible = 180;
+  activeGhost = null; ghostsDefeatedThisLevel++; awardCoins(2);
+}
+
+function drawGateClock(){
+  const canvas = document.getElementById('gate-clock-canvas');
+  if(!canvas) return;
+  const c = canvas.getContext('2d');
+  c.clearRect(0,0,canvas.width,canvas.height);
+  const cx = canvas.width/2, cy = canvas.height/2;
+  const r = Math.min(canvas.width, canvas.height) * 0.42;
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI*2); c.strokeStyle='#000'; c.lineWidth=5; c.stroke();
+  c.fillStyle='#fff'; c.fill();
+  c.beginPath(); c.arc(cx, cy, 5, 0, Math.PI*2); c.fillStyle='#000'; c.fill();
+  for(let i=1;i<=12;i++){
+    const angle = (i - 3) * (Math.PI/6);
+    const xNum = cx + (r * 0.78) * Math.cos(angle);
+    const yNum = cy + (r * 0.78) * Math.sin(angle);
+    c.fillStyle='#000'; c.font='bold ' + Math.round(r*0.23) + 'px sans-serif';
+    c.textAlign='center'; c.textBaseline='middle';
+    c.fillText(i, xNum, yNum);
+  }
+  c.save(); c.translate(cx, cy);  // minute hand points to 12
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r*0.55);
+  c.strokeStyle='#2980b9'; c.lineWidth = r * 0.055; c.lineCap = 'round'; c.stroke();
+  c.restore();
+  const hourAngleRad = ((state.gateHour % 12) * 30) * Math.PI/180;
+  c.save(); c.translate(cx, cy); c.rotate(hourAngleRad);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r*0.38);
+  c.strokeStyle='#2980b9'; c.lineWidth = r * 0.085; c.lineCap = 'round'; c.stroke();
+  c.restore();
+  c.beginPath(); c.arc(cx, cy, r*0.07, 0, Math.PI*2); c.fillStyle='#2980b9'; c.fill();
+}
+
+function renderGateSpellUI(){
+  const slotsEl=document.getElementById('gate-slots'); slotsEl.innerHTML='';
+  guess.forEach((t,i)=>{
+    const d=document.createElement('div'); d.className='slot'+(t?' filled':''); d.textContent=t?t.char:'';
+    d.onclick=()=>removeGateLetter(i); slotsEl.appendChild(d);
+  });
+  const tilesEl=document.getElementById('gate-tiles'); tilesEl.innerHTML='';
+  tiles.forEach(t=>{
+    const b=document.createElement('button'); b.className='tile'; b.textContent=t.char;
+    b.disabled=t.used||spellBusy; b.onclick=()=>pickGateLetter(t.id); tilesEl.appendChild(b);
+  });
+}
+function pickGateLetter(id){
+  if(spellBusy) return;
+  const emptyIdx=guess.indexOf(null); if(emptyIdx<0) return;
+  const tile=tiles.find(t=>t.id===id); if(!tile||tile.used) return;
+  tile.used=true; guess[emptyIdx]=tile; sfxClick(); renderGateSpellUI();
+  if(!guess.includes(null)) checkGateHourSpell();
+}
+function removeGateLetter(i){ if(spellBusy||!guess[i]) return; guess[i].used=false; guess[i]=null; document.getElementById('gate-feedback').textContent=''; renderGateSpellUI(); }
+function clearGateSpell(){ if(spellBusy) return; tiles.forEach(t=>t.used=false); guess.fill(null); document.getElementById('gate-feedback').textContent=''; renderGateSpellUI(); }
+function checkGateHourSpell(){
+  spellBusy=true;
+  const answer=guess.map(t=>t.char).join('');
+  const fb=document.getElementById('gate-feedback');
+  if(answer===activeWord){
+    fb.style.color='#27ae60'; fb.textContent='🎉 Correct!'; sfxCorrect(); speak('Correct! '+activeWord);
+    state.gateSpelled = true;
+    setTimeout(()=>{
+      document.getElementById('gate-modal').classList.remove('show');
+      state.modalOpen = false;
+      if (level.isBossLevel) enterCastleScene(); else nextLevel();
+    }, 900);
+  } else {
+    fb.style.color='#e74c3c';
+    fb.textContent='❌ Oops! -' + HEALTH_PER_MISTAKE + '% ❤️';
+    sfxWrong(); loseHealth(HEALTH_PER_MISTAKE);
+    document.querySelectorAll('#gate-slots .slot').forEach(s=>s.classList.add('wrong'));
+    setTimeout(()=>{ clearGateSpell(); spellBusy=false; },900);
+  }
+}
+function openGateHourModal(){
+  state.modalOpen = true;
+  if (state.gateHour === 0){
+    const available = HOUR_WORDS.filter(h => !state.usedHours.includes(h.n));
+    let pick;
+    if (available.length === 0){ state.usedHours = []; pick = HOUR_WORDS[Math.floor(Math.random()*HOUR_WORDS.length)]; }
+    else { pick = available[Math.floor(Math.random()*available.length)]; }
+    state.gateHour = pick.n; state.usedHours.push(pick.n);
+  }
+  const entry = HOUR_WORDS.find(h=>h.n===state.gateHour);
+  state.gateWord = entry.word; activeWord = state.gateWord;
+  guess = Array(state.gateWord.length).fill(null);
+  spellBusy = false; spellContext = { type:'gate_hour', payload:{} };
+  drawGateClock();
+  const chars=state.gateWord.split(''), abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  while(chars.length<state.gateWord.length+2) chars.push(abc[Math.floor(Math.random()*26)]);
+  tiles=shuffle(chars).map((ch,i)=>({char:ch,id:i,used:false}));
+  renderGateSpellUI();
+  updateHintButtonState();
+  document.getElementById('gate-modal-coins').textContent = state.coins;
+  document.getElementById('gate-modal').classList.add('show');
+  setTimeout(()=>speak('Spell the hour shown on the clock!'),250);
+}
+
+document.getElementById('btn-gate-hear').onclick=()=>{ if (state.coins > 0){ spendCoin(); sfxClick(); if(activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord); } else { sfxClick(); openBonusPuzzle(); } };
+document.getElementById('btn-gate-clear').onclick=()=>{ sfxClick(); clearGateSpell(); };
+
+function startFinalBattle(){
+  state.battleActive = true; state.battleEnded = false;
+  state.criticalShown = false; state.helpCalled = false;
+  state.firstDragonTap = false;
+  dragonHP = 100; DRAGON_X = DRAGON_BASE_X;
+  dragonLungeOffset = 0; lungePhase = 0; lungeT = 0; lungeCooldown = 28; contactCooldown = 0;
+  fireballs.length = 0; bossProjectiles.length = 0;
+  fireballTimer = 38; bossAttackCooldown = 0;
+  adib.active = false; adib.arrived = false; adib.beamT = 0; adib.colorIdx = 0;
+  state.dragonVanishT = 0; state.gateActive = false; state.castleScene = false;
+  state.castleT = 0; state.familyRevealed = false; state.reunionShown = false;
+  state.gateSpelled = false; state.gateHour = 0;
+  spelledWeapon = bossWeapon; // the weapon the player spelled
+  state.savedItems = state.savedItems.filter(it => it.type !== 'weapon');
+  state.savedItems.forEach(it => { if (HAND_TYPES.includes(it.type)) it.inUse = false; });
+  state.savedItems.push({ id:'weapon', name:spelledWeapon.word, icon:spelledWeapon.emoji, type:'weapon', desc:'The weapon you spelled', inUse:true });
+  state.shieldEquipped = false;
+  updateBagUI();
+  document.getElementById('battle-banner').classList.add('show');
+  sfxWin(); spawnStars(hero.x + hero.w/2, hero.y - 20, 24);
+  speak('Tap on dragon to fight!');
+  showToast('⚔️ Final Battle Started!', 1600);
+}
+
+function updateAbangAdib(dt){
+  if (!adib.active) return;
+  if (!adib.arrived){
+    adib.arriveT += dt; adib.targetX = hero.x - 80;
+    const dx = adib.targetX - adib.x; adib.x += Math.max(1.8, dx * 0.04) * dt;
+    adib.y = GROUND_Y - 175 + Math.sin(state.time * 0.15) * 6;
+    if (adib.x >= adib.targetX - 12 || adib.arriveT > 140){
+      adib.arrived = true; spawnStars(adib.x + 20, adib.y, 18); sfxAdib();
+    }
+    return;
+  }
+  adib.targetX = hero.x - 80;
+  adib.x += (adib.targetX - adib.x) * 0.08 * dt;
+  adib.y = GROUND_Y - 175 + Math.sin(state.time * 0.16) * 8;
+  if (state.battleActive && !state.bossDefeated && !state.castleScene && !state.modalOpen){
+    adib.beamT += dt;
+    if (adib.beamT >= 18){
+      adib.beamT = 0; adib.colorIdx = (adib.colorIdx + 1) % ADIB_COLORS.length;
+      damageDragon(0.75, DRAGON_X - 10, GROUND_Y - 230, true);
+    }
+  }
+}
+
+function updateBossMelee(dt){
+  if (!state.battleActive || state.battleEnded || state.modalOpen || state.castleScene) return;
+  if (lungeCooldown > 0) lungeCooldown -= dt;
+  if (contactCooldown > 0) contactCooldown -= dt;
+  const closeThreshold = DRAGON_X - 20;
+  if (lungeCooldown <= 0 && lungePhase === 0 && hero.x + hero.w > closeThreshold - 155){
+    lungePhase = 1; lungeT = 0; sfxSlam(); spawnDustCloud(DRAGON_X - 60, GROUND_Y, 10);
+  }
+  if (lungePhase === 1){
+    lungeT += dt; dragonLungeOffset = -Math.min(150, lungeT * 4.5);
+    if (dragonLungeOffset <= -150 || lungeT > 26){ lungePhase = 2; lungeT = 0; }
+  } else if (lungePhase === 2){
+    lungeT += dt; dragonLungeOffset = -150 + Math.min(150, lungeT * 3.8);
+    if (dragonLungeOffset >= 0 || lungeT > 40){ dragonLungeOffset = 0; lungePhase = 0; lungeCooldown = 58; }
+  }
+  DRAGON_X = DRAGON_BASE_X + dragonLungeOffset;
+  if (contactCooldown <= 0 && !state.battleEnded){
+    const dragonBodyLeft = DRAGON_X - 75;
+    const dragonBodyRight = DRAGON_X + 150;
+    const dragonTop = GROUND_Y - 250;
+    const dragonBottom = GROUND_Y;
+    const heroL = hero.x, heroR = hero.x + hero.w;
+    const heroT = hero.y, heroB = hero.y + hero.h;
+    const overlapX = heroR > dragonBodyLeft && heroL < dragonBodyRight;
+    const overlapY = heroB > dragonTop && heroT < dragonBottom;
+    if (overlapX && overlapY){
+      contactCooldown = 32; sfxWrong();
+      const dmg = state.shieldEquipped ? 0 : 3;
+      loseHealth(dmg);
+      spawnFloater(hero.x + hero.w/2, hero.y - 40, '-' + dmg + '% ❤️ DRAGON HIT!', '#ff6b6b', 20);
+      hero.x = Math.max(20, hero.x - 38); hero.vx = -3.6;
+    }
+  }
+}
+
+function dragonHitBounds(){ return { left: DRAGON_X - 130, right: DRAGON_X + 300, top: GROUND_Y - 345, bottom: GROUND_Y + 20 }; }
+
+function handleWorldTap(clientX, clientY){
+  if (!state.battleActive || state.battleEnded || state.modalOpen || state.castleScene) return;
+  if (bossAttackCooldown > 0) return;
+
+  const rect = cv.getBoundingClientRect();
+  const cssX = clientX - rect.left;
+  const cssY = clientY - rect.top;
+  const worldX = (cssX - viewOffsetX) / viewScale + state.cameraX;
+  const worldY = (cssY - viewOffsetY) / viewScale;
+
+  const b = dragonHitBounds();
+  const hitDragon = worldX >= b.left && worldX <= b.right && worldY >= b.top && worldY <= b.bottom;
+  if (!hitDragon){ spawnFloater(worldX, worldY, 'Miss!', '#ffffff', 18); return; }
+
+  if (!state.firstDragonTap){
+    state.firstDragonTap = true;
+    document.getElementById('battle-banner').classList.remove('show');
+  }
+
+  const startX = hero.x + hero.w/2 + 18;
+  const startY = hero.y + 22;
+  hero.attackAnim = 18; hero.facing = 1;
+  bossAttackCooldown = 9;
+
+  const dmg = 0.5; // 0.5% per tap
+
+  if (bossWeapon && bossWeapon.word === 'SWORD'){
+    sfxArrow();
+    bossProjectiles.push({ type:'slash', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && bossWeapon.word === 'SHIELD'){
+    sfxSlam();
+    bossProjectiles.push({ type:'bash', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && bossWeapon.word === 'BOW'){
+    sfxArrow();
+    bossProjectiles.push({ type:'arrow', x:startX, y:startY, tx:worldX, ty:worldY, vx:(worldX-startX)/16, vy:(worldY-startY)/16, t:0, dmg, done:false });
+  } else if (bossWeapon && bossWeapon.word === 'RIFLE'){
+    sfxZap();
+    bossProjectiles.push({ type:'rifle', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && bossWeapon.word === 'SPEAR'){
+    sfxArrow();
+    bossProjectiles.push({ type:'spear', x:startX, y:startY, tx:worldX, ty:worldY, vx:(worldX-startX)/14, vy:(worldY-startY)/14, t:0, dmg, done:false, stickT:0 });
+  } else if (bossWeapon && bossWeapon.word === 'HAMMER'){
+    sfxSlam();
+    bossProjectiles.push({ type:'hammer', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && bossWeapon.word === 'TRIDENT'){
+    sfxZap();
+    bossProjectiles.push({ type:'trident', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && (bossWeapon.word === 'FIRE' || bossWeapon.word === 'LAMP')){
+    sfxFire();
+    bossProjectiles.push({ type:'fire', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else if (bossWeapon && (bossWeapon.word === 'WATER' || bossWeapon.word === 'RAIN')){
+    sfxZap();
+    bossProjectiles.push({ type:'water', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+  } else {
+    sfxZap();
+    bossProjectiles.push({ type:'lightning', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, strikes:1, done:false });
+  }
+}
+
+function updateBossProjectiles(dt){
+  if (!state.battleActive || state.battleEnded) return;
+  if (bossAttackCooldown > 0) bossAttackCooldown -= dt;
+  for (let i = bossProjectiles.length - 1; i >= 0; i--){
+    const p = bossProjectiles[i];
+    p.t += dt;
+    if (p.type === 'slash' || p.type === 'bash'){
+      if (p.t >= 10){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        if (p.type === 'slash') spawnEnergyBurst(p.tx, p.ty); else spawnShockwave(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'arrow'){
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      const dist = Math.hypot(p.tx - p.x, p.ty - p.y);
+      if (dist < 18 || p.t >= 20){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnFireBurst(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'rifle'){
+      if (p.t >= 5){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnEnergyBurst(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'spear'){
+      if (!p.stickT){ p.x += p.vx * dt; p.y += p.vy * dt; }
+      const dist = Math.hypot(p.tx - p.x, p.ty - p.y);
+      if (p.stickT || dist < 18 || p.t >= 14){
+        p.stickT += dt;
+        if (p.stickT === dt){
+          damageDragon(p.dmg, p.tx, p.ty, false);
+          spawnWindBurst(p.tx, p.ty);
+        }
+        if (p.stickT > 20) bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'hammer'){
+      if (p.t >= 14){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnShockwave(p.tx, p.ty);
+        state.screenShake = 12;
+        spawnStars(p.tx, p.ty, 12);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'trident'){
+      if (p.t >= 8){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnWaterSplash(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'fire'){
+      p.x += (p.tx - p.x) * 0.15; p.y += (p.ty - p.y) * 0.15;
+      if (p.t >= 10){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnFireBurst(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'water'){
+      p.x += (p.tx - p.x) * 0.15; p.y += (p.ty - p.y) * 0.15;
+      if (p.t >= 10){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnWaterSplash(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    } else if (p.type === 'lightning'){
+      if (p.t >= 7){
+        damageDragon(p.dmg, p.tx, p.ty, false);
+        spawnLightningSparks(p.tx, p.ty);
+        bossProjectiles.splice(i, 1);
+      }
+    }
+  }
+}
+
+function spawnFireBurst(x, y){ for(let i=0;i<14;i++){ const a=Math.random()*Math.PI*2, sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,life:30,maxLife:30,color:i%2?'#ff6b00':'#ffd700',size:5+Math.random()*4,star:false}); } }
+function spawnEnergyBurst(x, y){ for(let i=0;i<12;i++){ const a=Math.random()*Math.PI*2, sp=2+Math.random()*5; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:28,maxLife:28,color:i%2?'#00e5ff':'#ffffff',size:5+Math.random()*4,star:false}); } }
+function spawnWindBurst(x, y){ for(let i=0;i<12;i++){ const a=Math.random()*Math.PI*2, sp=1+Math.random()*3; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:36,maxLife:36,color:i%2?'#a8e6cf':'#ffffff',size:5+Math.random()*4,star:false}); } }
+function spawnShockwave(x, y){ for(let i=0;i<18;i++){ const a=i*(Math.PI*2/18), sp=4+Math.random()*2; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:32,maxLife:32,color:i%2?'#fff36b':'#ff8c00',size:6+Math.random()*4,star:false}); } }
+function spawnWaterSplash(x, y){ for(let i=0;i<16;i++){ const a=Math.random()*Math.PI*2, sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,life:34,maxLife:34,color:i%2?'#3498db':'#7cf7ff',size:5+Math.random()*4,star:false}); } }
+function spawnFireSparks(x,y){ for(let i=0;i<10;i++){ const a=Math.random()*Math.PI*2,sp=1+Math.random()*3; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:30,maxLife:30,color:i%2?'#ff6b00':'#ffd700',size:5+Math.random()*3,star:false}); } }
+function spawnLightningSparks(x,y){ for(let i=0;i<14;i++){ const a=Math.random()*Math.PI*2,sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:26,maxLife:26,color:i%2?'#7cf7ff':'#fff36b',size:5+Math.random()*3,star:false}); } }
+function spawnDust(x,y){ for(let i=0;i<6;i++) state.particles.push({x,y,vx:(Math.random()-0.5)*3,vy:-Math.random()*2,life:30,maxLife:30,color:'#d2b48c',size:4+Math.random()*3}); }
+function spawnStars(x,y,n=14){ for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2,sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1,life:50,maxLife:50,color:['#ffd700','#ff6b6b','#4ecdc4','#a29bfe'][i%4],size:5+Math.random()*4,star:true}); } }
+function spawnFloater(x,y,text,color='#ffd700',size=22){ state.floaters.push({x,y,text,color,life:60,maxLife:60,size}); }
+function spawnHearts(x,y,n=8){ for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2,sp=0.8+Math.random()*2; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:-Math.abs(Math.sin(a))*sp-0.8,life:60,maxLife:60,color:i%2?'#ff6b9d':'#ffb3d1',size:6+Math.random()*4,star:false,heart:true}); } }
+function spawnDustCloud(x,y,n=10){ for(let i=0;i<n;i++) state.particles.push({x:x+(Math.random()*40-20),y:GROUND_Y-6-Math.random()*10,vx:(Math.random()-0.5)*4,vy:-Math.random()*3,life:28,maxLife:28,color:'#c9a56b',size:5+Math.random()*4,star:false}); }
+
+function damageDragon(amount, x, y, fromAdib){
+  if (state.battleEnded || state.castleScene) return;
+  dragonHP = Math.max(0, dragonHP - amount);
+  state.screenShake = 4;
+  if (!fromAdib){
+    sfxHitDragon();
+    spawnLightningSparks(x, y);
+    spawnFloater(x, y - 16, '-' + amount.toFixed(2) + '%', '#ff6b6b', 22);
+  } else {
+    const c = ADIB_COLORS[adib.colorIdx];
+    for (let i = 0; i < 6; i++){
+      const a = Math.random()*Math.PI*2, sp = 1 + Math.random()*3;
+      state.particles.push({x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp-1, life: 22, maxLife: 22, color: c, size: 4+Math.random()*3, star: false});
+    }
+    spawnFloater(x, y - 16, '-' + amount.toFixed(2) + '%', c, 16);
+  }
+  if (dragonHP <= 0) onDragonDefeated();
+}
+
+function onDragonDefeated(){
+  if (state.bossDefeated) return;
+  state.bossDefeated = true; state.battleActive = false; state.battleEnded = true;
+  state.dragonVanishT = 140; state.gateActive = true;
+  document.getElementById('battle-banner').classList.remove('show');
+  fireballs.length = 0; bossProjectiles.length = 0;
+  state.screenShake = 14;
+  spawnStars(DRAGON_X + 50, GROUND_Y - 160, 60);
+  spawnFloater(DRAGON_X + 50, GROUND_Y - 220, 'DRAGON DEFEATED!', '#ffd700', 28);
+  sfxWin();
+  speak('The Giant Dragon is defeated! Reach the final gate and spell the clock hour!');
+  showToast('🏆 Dragon defeated! Enter the gate ➡', 2600);
+}
+
+function onDragonGone(){ state.gateActive = true; showToast('🏰 Enter the Final Gate ➡', 2400); speak('Enter the final gate to find your family!'); }
+
+function enterCastleScene(){
+  state.castleScene = true; state.gateActive = false; state.castleT = 0;
+  state.familyRevealed = false; state.cameraX = 0;
+  document.querySelectorAll('#hud,#touch-ctrls,#saved-items-bag').forEach(el=>el.style.visibility='hidden');
+  state.keys.left = state.keys.right = false; state.ridingBird = false;
+  adib.x = 790; adib.y = GROUND_Y - 120;
+  updateBagUI();
+  hero.x = 150; hero.y = GROUND_Y - hero.h; hero.vx = 0; hero.vy = 0; hero.onGround = true;
+  fireballs.length = 0; bossProjectiles.length = 0;
+  state.particles = []; state.floaters = [];
+  sfxReunion(); speak('You entered the castle! Your family is here!');
+  showToast('🏰 Family Reunion!', 2200);
+  setTimeout(()=>{ state.familyRevealed = true; }, 500);
+}
+function showReunionOverlay(){
+  if (state.reunionShown) return;
+  state.reunionShown = true;
+  document.getElementById('reunion-overlay').classList.add('show');
+  speak('Congratulations! The royal family is saved!');
+}
+document.getElementById('btn-finish-reunion').onclick = ()=>{
+  sfxClick();
+  document.getElementById('reunion-overlay').classList.remove('show');
+  state.running = false; sfxWin();
+  document.getElementById('win-screen').classList.remove('hidden');
+  document.getElementById('win-title').textContent = '🏆 You Saved the Kingdom!';
+  document.getElementById('win-stats').textContent = 'You defeated the Giant Red Dragon' + (state.helpCalled ? ' with Abang Adib' : '') + ' and reunited with your family!';
+  document.getElementById('btn-again').textContent = '🔁 PLAY AGAIN';
+  speak('Congratulations! You saved the kingdom!');
+};
+
+function spawnFireball(){
+  const dragonMouthX = DRAGON_X - 110;
+  const dragonMouthY = GROUND_Y - 285;
+  const heroCenterX = hero.x + hero.w/2;
+  const heroCenterY = hero.y + hero.h/2;
+  const dx = heroCenterX - dragonMouthX;
+  const dist = Math.max(160, Math.abs(dx));
+  const shotType = Math.random();
+  let vy;
+  if (shotType < 0.45) vy = (heroCenterY - dragonMouthY) / (dist / 5.8) - 1.0;
+  else if (shotType < 0.8) vy = -4.5 - Math.random() * 2.2;
+  else vy = 2.5 + Math.random() * 1.5;
+  const vx = -5.6 - Math.random() * 1.2;
+  fireballs.push({ x: dragonMouthX, y: dragonMouthY + (Math.random()*20 - 10), vx, vy, r: 14, t: 0, hit: false });
+  dragonBreathT = 24; sfxFire();
+}
+function updateFireballs(dt){
+  if (!state.running || state.castleScene) return;
+  if (state.battleEnded){ fireballs.forEach(f => { f.t += dt; }); return; }
+  if (bossActiveModalOpen()){ fireballs.forEach(f => { f.t += dt; }); return; }
+  if ((state.battleActive || hero.x > 240) && hero.x < DRAGON_X - 20 && !state.modalOpen && !bossTriggered){
+    fireballTimer -= dt;
+    if (fireballTimer <= 0){
+      spawnFireball();
+      fireballTimer = state.battleActive ? Math.max(28, 46 - Math.floor(state.health / 20)) : Math.max(32, 58 - Math.floor((hero.x - 240) / 90));
+    }
+  } else if (state.battleActive && !state.modalOpen && !state.battleEnded){
+    fireballTimer -= dt;
+    if (fireballTimer <= 0){
+      spawnFireball();
+      fireballTimer = Math.max(26, 44 - Math.floor((100 - dragonHP) / 25));
+    }
+  }
+  for (let i = fireballs.length - 1; i >= 0; i--){
+    const f = fireballs[i];
+    f.t += dt; f.vy += 0.22 * dt; f.x += f.vx * dt; f.y += f.vy * dt;
+    if (Math.random() < 0.45){
+      state.particles.push({ x: f.x + 8, y: f.y + (Math.random()*10 - 5), vx: 1.5 + Math.random()*1.5, vy: -0.4 + Math.random()*0.8, life: 18, maxLife: 18, color: Math.random() < 0.5 ? '#ff6b00' : '#ffd700', size: 4 + Math.random()*3, star: false });
+    }
+    if (f.y + f.r >= GROUND_Y){
+      f.y = GROUND_Y - f.r; f.vy = -Math.abs(f.vy) * 0.45; f.vx *= 0.92;
+      spawnFireSparks(f.x, GROUND_Y - 4);
+      if (Math.abs(f.vy) < 1.2){ fireballs.splice(i, 1); continue; }
+    }
+    if (!f.hit && hero.invincible <= 0 && !state.battleEnded && !state.modalOpen){
+      const cx = Math.max(hero.x, Math.min(f.x, hero.x + hero.w));
+      const cy = Math.max(hero.y, Math.min(f.y, hero.y + hero.h));
+      const dx = f.x - cx, dy = f.y - cy;
+      if (dx*dx + dy*dy < (f.r + 4) * (f.r + 4)){
+        f.hit = true; spawnFireSparks(f.x, f.y); sfxWrong();
+        let dmg = 2;
+        if (state.shieldEquipped) dmg = 0;
+        else if (state.ridingBird) dmg = 2; // riding bird doesn't block fireball
+        loseHealth(dmg);
+        fireballs.splice(i, 1); continue;
+      }
+    }
+    if (f.x < state.cameraX - 120 || f.y > H + 100){ fireballs.splice(i, 1); }
+  }
+}
+
+function bossActiveModalOpen(){
+  return document.getElementById('choice-modal').classList.contains('show') ||
+         document.getElementById('enemy-modal').classList.contains('show') ||
+         document.getElementById('spell-modal').classList.contains('show') ||
+         document.getElementById('critical-modal').classList.contains('show') ||
+         document.getElementById('summon-modal').classList.contains('show') ||
+         document.getElementById('gate-modal').classList.contains('show') ||
+         document.getElementById('saved-modal').classList.contains('show') ||
+         document.getElementById('puzzle-modal').classList.contains('show');
+}
+
+function tryJump(){
+  if (state.ridingBird){
+    state.ridingBird = false;
+    hero.y = GROUND_Y - hero.h;
+    hero.vy = 0;
+    for (let i = state.savedItems.length - 1; i >= 0; i--){
+      if (state.savedItems[i].type === 'bird' && state.savedItems[i].inUse){
+        state.savedItems[i].inUse = false;
+        break;
+      }
+    }
+    spawnFloater(hero.x + hero.w/2, hero.y - 40, '🐦 Bird saved!', '#27ae60', 18);
+    sfxClick();
+    return;
+  }
+  if (hero.onGround && state.running && !state.modalOpen && !state.reunionShown){
+    hero.vy = -13.5; hero.onGround = false;
+    sfxJump(); spawnDust(hero.x + hero.w/2, hero.y + hero.h);
+  }
+}
+
+function updateHero(dt){
+  if (hero.invincible > 0) hero.invincible -= dt;
+  if (hero.attackAnim > 0) hero.attackAnim -= dt;
+  const speed = 4.5;
+  if(state.keys.left){ hero.vx = -speed; hero.facing = -1; }
+  else if(state.keys.right){ hero.vx = speed; hero.facing = 1; }
+  else hero.vx *= 0.75;
+  if (state.modalOpen || !state.running) hero.vx = 0;
+
+  hero.x += hero.vx * dt;
+  if (hero.x < 20) hero.x = 20;
+
+  if (state.castleScene){
+    if (hero.x > 620) hero.x = 620;
+    if (hero.y + hero.h >= GROUND_Y){
+      if (!hero.onGround && hero.vy > 5) spawnDust(hero.x + hero.w/2, GROUND_Y);
+      hero.y = GROUND_Y - hero.h; hero.vy = 0; hero.onGround = true;
+    } else { hero.vy += 0.7 * dt; hero.y += hero.vy * dt; hero.onGround = false; }
+    if (Math.abs(hero.vx) > 0.5 && hero.onGround) hero.animT += dt * 0.3;
+    return;
+  }
+
+  const lv = level;
+
+  if (!lv.isBossLevel){
+    const obstacleLeft = lv.obstacleX - 40;
+    if (!solved && hero.x + hero.w > obstacleLeft && hero.vx > 0){
+      hero.vx = 0; hero.x = obstacleLeft - hero.w;
+      if (!craftingStarted){ craftingStarted = true; openChoiceModal(); }
+    }
+    if (solved && !state.gateSpelled && hero.x + hero.w > lv.gateX && hero.vx > 0){
+      hero.vx = 0; hero.x = lv.gateX - hero.w;
+      if (!state.modalOpen) openGateHourModal();
+    }
+    if (state.gateSpelled){
+      if (hero.x > lv.length - hero.w - 20) hero.x = lv.length - hero.w - 20;
+    } else {
+      if (hero.x > lv.gateX - 10) hero.x = lv.gateX - 10;
+    }
+  }
+
+  if (lv.isBossLevel){
+    if (!bossTriggered){
+      const hitLimit = DRAGON_BASE_X - 85;
+      if (hero.x > hitLimit){
+        hero.x = hitLimit;
+        if (!state.modalOpen){ hero.vx = 0; openBossChallengeModal(); }
+      }
+    } else if (!state.battleEnded){
+      const hitLimit = DRAGON_X - 85;
+      if (hero.x > hitLimit) hero.x = hitLimit;
+    } else if (state.gateActive && !state.gateSpelled){
+      const gateX = lv.gateX || GATE_X;
+      if (hero.x > gateX - 10){
+        hero.x = gateX - 10;
+        if (!state.modalOpen) openGateHourModal();
+      }
+    } else if (state.gateActive && state.gateSpelled){
+      const gateX = lv.gateX || GATE_X;
+      if (hero.x > gateX - 10){ enterCastleScene(); return; }
+    } else {
+      if (hero.x > DRAGON_BASE_X - 85) hero.x = DRAGON_BASE_X - 85;
+    }
+  }
+
+  if (state.ridingBird){
+    hero.y = GROUND_Y - 200;
+    hero.vy = 0;
+    hero.onGround = false;
+  } else {
+    hero.vy += 0.7 * dt; hero.y += hero.vy * dt;
+    if (hero.y + hero.h >= GROUND_Y){
+      if (!hero.onGround && hero.vy > 5) spawnDust(hero.x + hero.w/2, GROUND_Y);
+      hero.y = GROUND_Y - hero.h; hero.vy = 0; hero.onGround = true;
+    } else hero.onGround = false;
+  }
+
+  if (Math.abs(hero.vx) > 0.5 && hero.onGround) hero.animT += dt * 0.3;
+  else if (state.battleActive && state.running) hero.animT += dt * 0.12;
+
+  const targetCam = hero.x - W * 0.35;
+  state.cameraX += (targetCam - state.cameraX) * 0.12 * dt;
+  const levelLen = lv.isBossLevel ? 1900 : lv.length;
+  state.cameraX = Math.max(0, Math.min(levelLen - W, state.cameraX));
+}
+
+function updateWorld(dt){
+  state.particles.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=0.15*dt; p.life-=dt; });
+  state.particles = state.particles.filter(p=>p.life>0);
+  state.floaters.forEach(f=>{ f.y-=0.8*dt; f.life-=dt; });
+  state.floaters = state.floaters.filter(f=>f.life>0);
+  if (dragonBreathT > 0) dragonBreathT -= dt;
+  if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 0.6);
+  if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt * 0.08);
+
+  if (state.dragonVanishT > 0){
+    state.dragonVanishT -= dt;
+    if (Math.random() < 0.4) spawnStars(DRAGON_X + Math.random()*140 - 20, GROUND_Y - Math.random()*260, 2);
+    if (state.dragonVanishT <= 0){ state.dragonVanishT = 0; onDragonGone(); }
+  }
+
+  if (state.castleScene){
+    state.castleT += dt;
+    if (state.familyRevealed && state.castleT > 100 && !state.reunionShown) showReunionOverlay();
+    if (Math.random() < 0.14) spawnHearts(240 + Math.random()*500, GROUND_Y - 210 + Math.random()*70, 1);
+  }
+}
+
+function updateEnemies(dt){
+  if (!level) return;
+  if (level.isBossLevel){
+    if (state.battleActive || state.battleEnded) updateFireballs(dt);
+    if (state.battleActive){
+      updateBossMelee(dt); updateAbangAdib(dt); updateBossProjectiles(dt);
+    } else if (state.battleEnded && !state.castleScene){
+      updateAbangAdib(dt);
+    }
+    return;
+  }
+
+  const waveSize = level.enemyCount || 4;
+  const targetGhost = level.ghostCount || 0;
+
+  if (!state.modalOpen){
+    if (ghostsSpawnedThisLevel < targetGhost){
+      ghostSpawnTimer -= dt;
+      if (ghostSpawnTimer <= 0){ spawnGhost(); ghostSpawnTimer = getGhostSpawnDelay(); }
+    }
+    if (solved && rewardObj && rewardObj.collected){
+      enemySpawnTimer -= dt;
+      if (enemySpawnTimer <= 0){
+        const activeGround = enemies.filter(e => !e.resolved && !e.passed).length;
+        if (activeGround < 2 && enemiesSpawnedThisWave < waveSize){
+          spawnEnemy(); enemySpawnTimer = getEnemySpawnDelay();
+          if (enemiesSpawnedThisWave >= waveSize){
+            enemyWaveNumber++; enemiesSpawnedThisWave = 0; enemySpawnTimer = getEnemySpawnDelay() * 2.2;
+          }
+        } else enemySpawnTimer = 12;
+      }
+    }
+  }
+
+  for (let i = enemies.length - 1; i >= 0; i--){
+    const e = enemies[i]; e.animT += dt * 0.28;
+    if (e.resolved){ e.y -= 1.5 * dt; e.x -= 1.0 * dt; if (e.y < -100) enemies.splice(i, 1); continue; }
+    if (state.modalOpen) continue;
+    e.x += e.vx * dt;
+    const heroCenterY = hero.y + hero.h/2, enemyCenterY = e.y + e.h/2;
+    const verticalDist = Math.abs(heroCenterY - enemyCenterY), horizontalDist = Math.abs((hero.x + hero.w/2) - (e.x + e.w/2));
+    const overlap = horizontalDist < (hero.w/2 + e.w/2 - 6) && verticalDist < (hero.h/2 + e.h/2 - 8);
+    if (overlap && !e.resolved && !e.passed){
+      if (hero.invincible > 0){ e.passed = true; e.resolved = true; spawnStars(e.x, e.y, 14); sfxPop(); awardCoins(2); }
+      else { e.passed = true; openEnemyModal(e.def, false); }
+    }
+    if (e.x + e.w < hero.x - 20){
+      e.passed = true;
+      if (!e.resolved){ spawnFloater(hero.x + 60, hero.y - 20, 'NICE JUMP!', '#7dffb3'); e.resolved = true; awardCoins(1); }
+    }
+    if (e.x < state.cameraX - 200) enemies.splice(i, 1);
+  }
+  for (let i = ghosts.length - 1; i >= 0; i--){
+    const g = ghosts[i]; g.animT += dt * 0.22; g.bobT += dt * 0.08;
+    if (g.resolved){ g.y -= 1.8 * dt; g.x -= 1.0 * dt; if (g.y < -100) ghosts.splice(i, 1); continue; }
+    if (state.modalOpen) continue;
+    g.x += g.vx * dt;
+    const bobY = Math.sin(g.bobT) * 14;
+    const heroCenterY = hero.y + hero.h/2, ghostCenterY = (g.y + bobY) + g.h/2;
+    const verticalDist = Math.abs(heroCenterY - ghostCenterY), horizontalDist = Math.abs((hero.x + hero.w/2) - (g.x + g.w/2));
+    const overlap = horizontalDist < (hero.w/2 + g.w/2 - 4) && verticalDist < (hero.h/2 + g.h/2 - 6);
+    if (overlap && !g.resolved && !g.passed && (!hero.onGround || state.ridingBird)){
+      if (hero.invincible > 0){ g.passed = true; g.resolved = true; spawnStars(g.x, g.y + bobY, 14); sfxPop(); awardCoins(2); }
+      else { g.passed = true; openEnemyModal(g.def, true); }
+    }
+    if (g.x + g.w < hero.x - 20){ g.passed = true; g.resolved = true; ghosts.splice(i, 1); }
+    if (g.x < state.cameraX - 200) ghosts.splice(i, 1);
+  }
+  if (enemyDefeatedEffect){ enemyDefeatedEffect.t += dt; if (enemyDefeatedEffect.t > 60) enemyDefeatedEffect = null; }
+  if (ghostDefeatedEffect){ ghostDefeatedEffect.t += dt; if (ghostDefeatedEffect.t > 60) ghostDefeatedEffect = null; }
+}
+
+/* SAVED ITEMS - one icon per item. Grey = in use. Tap grey icon to put it back. */
+const HAND_TYPES = ['weapon','boss_shield','boss_fire','boss_water'];
+let spelledWeapon = null;
+function addSavedItem(item){ if (!state.savedItems.some(it => it.id === item.id)) state.savedItems.push(item); updateBagUI(); }
+function updateBagUI(){
+  const bag = document.getElementById('saved-items-bag');
+  document.getElementById('saved-bag-count').textContent = state.savedItems.length;
+  bag.classList.toggle('show', state.savedItems.length > 0 && !state.castleScene);
+}
+document.getElementById('saved-items-bag').addEventListener('click', ()=>{ if (state.savedItems.length > 0 && !state.modalOpen) openSavedModal(); });
+function openSavedModal(){
+  state.modalOpen = true;
+  renderSavedItems();
+  document.getElementById('saved-modal').classList.add('show');
+}
+function closeSavedModal(){ document.getElementById('saved-modal').classList.remove('show'); state.modalOpen = false; }
+document.getElementById('btn-saved-close').onclick = ()=>{ sfxClick(); closeSavedModal(); };
+function renderSavedItems(){
+  const grid = document.getElementById('saved-grid');
+  grid.innerHTML = '';
+  const inBoss = state.battleActive && !state.battleEnded;
+  state.savedItems.forEach((item, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'saved-item-btn' + (item.inUse ? ' in-use' : '');
+    let label = 'Tap to use';
+    if (item.inUse) label = item.type === 'weapon' ? 'In your hand' : 'In use - tap to put back';
+    else if (HAND_TYPES.includes(item.type) && !inBoss) label = 'Use in boss battle';
+    btn.innerHTML = '<div class="si-icon">' + item.icon + '</div><div class="si-name">' + item.name + '</div><div class="si-desc">' + (item.desc || '') + '</div><div class="si-action">' + label + '</div>';
+    btn.onclick = (e)=>{ e.stopPropagation(); useSavedItem(idx); };
+    grid.appendChild(btn);
+  });
+}
+function holdItem(item){
+  state.savedItems.forEach(it => { if (HAND_TYPES.includes(it.type)) it.inUse = false; });
+  item.inUse = true;
+  bossWeapon = item.type === 'weapon' ? spelledWeapon : { word:item.id.toUpperCase(), emoji:item.icon };
+  state.shieldEquipped = item.type === 'boss_shield';
+}
+function useSavedItem(idx){
+  const item = state.savedItems[idx];
+  if (!item) return;
+  const inBoss = state.battleActive && !state.battleEnded;
+  let msg = '';
+  if (HAND_TYPES.includes(item.type)){
+    if (!inBoss){ showToast('Use this in the boss battle!', 1400); return; }
+    if (!item.inUse){ holdItem(item); msg = item.icon + ' Holding ' + item.name + '!'; }
+    else if (item.type !== 'weapon'){
+      const w = state.savedItems.find(it => it.type === 'weapon');
+      holdItem(w); msg = w.icon + ' ' + w.name + ' is back in your hand!';
+    } else { showToast('You are already holding it!', 1200); return; }
+  } else if (item.type === 'bird'){
+    item.inUse = !item.inUse;
+    state.ridingBird = item.inUse;
+    hero.y = item.inUse ? GROUND_Y - 200 : GROUND_Y - hero.h; hero.vy = 0; hero.onGround = !item.inUse;
+    msg = item.inUse ? '🐦 Riding the ' + item.name + '!' : item.name + ' saved!';
+  } else if (item.type === 'bag'){
+    item.inUse = !item.inUse;
+    msg = item.inUse ? item.icon + ' Using the ' + item.name + '!' : item.name + ' saved!';
+  } else { // food and medicine
+    if (item.inUse){ item.inUse = false; msg = item.name + ' saved!'; }
+    else if (item.eatenLevel === state.level){ showToast('Already used on this level!', 1400); return; }
+    else {
+      const amt = item.type === 'heal30' ? 30 : 25;
+      item.inUse = true; item.eatenLevel = state.level;
+      healHealth(amt); msg = '❤️ +' + amt + '% health!';
+    }
+  }
+  sfxPickup(); showToast(msg, 1500); speak(msg.replace(/[^a-zA-Z0-9% ]/g,''));
+  closeSavedModal();
+}
+
+function checkRewardPickup(){
+  if (!rewardObj || rewardObj.collected) return;
+  if (!solved) return;
+  const r = rewardObj;
+  const dx = Math.abs((hero.x + hero.w/2) - r.x);
+  if (dx < 40){
+    r.collected = true;
+    spawnStars(r.x, GROUND_Y - 60, 20);
+    sfxPickup();
+    // Other rewards: add to saved items
+    const item = { ...r.item, inUse: false };
+    addSavedItem(item);
+    spawnFloater(r.x, GROUND_Y - 120, 'Collected ' + item.name + '!', '#ffd700', 22);
+    showToast('🎁 Collected ' + item.name + '! Check Saved Items!', 2000);
+    speak('Collected ' + item.name + '!');
+  }
+}
+
+/* RENDER */
+let lastTime = 0;
+function loop(t){
+  const dt = Math.min(32, t - lastTime) / 16.67; lastTime = t; state.time += dt;
+  if (state.running){
+    updateHero(dt);
+    updateEnemies(dt);
+    updateWorld(dt);
+    checkRewardPickup();
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+function render(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let shakeX = 0, shakeY = 0;
+  if (state.screenShake > 0.2){
+    shakeX = (Math.random() - 0.5) * state.screenShake;
+    shakeY = (Math.random() - 0.5) * state.screenShake;
+  }
+  // colour the strips above and below the world (upright phones only)
+  if (viewOffsetY > 0){
+    const th = level ? level.theme : 'grass';
+    ctx.fillStyle = state.castleScene ? '#4a2c55' : ({grass:'#5c94fc',cave:'#1a1a2e',sky:'#74b9ff',castle:'#2d1b4e'})[th];
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = state.castleScene ? '#8b1e3f' : ({grass:'#8b4513',cave:'#2a2a3e',sky:'#dfe6e9',castle:'#34495e'})[th];
+    const bottom = (viewOffsetY + WORLD_H*viewScale)*viewDpr;
+    ctx.fillRect(0, bottom - 2, cv.width, cv.height - bottom + 2);
+  }
+  const k = viewScale*viewDpr;
+  ctx.setTransform(k, 0, 0, k, (viewOffsetX + shakeX)*viewDpr, (viewOffsetY + shakeY)*viewDpr);
+
+  if (state.castleScene){
+    ctx.fillStyle = '#4a2c55'; ctx.fillRect(0, 0, W, GROUND_Y);
+    ctx.fillStyle = '#8b1e3f'; ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ctx.translate((W - WORLD_W)/2, 0);   // centre the castle
+    drawCastleInterior();
+    drawHero();
+    if (state.familyRevealed){ drawFamily(); drawAbangAdib(); }
+    drawParticles();
+    if (state.damageFlash > 0.01){
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.fillStyle = 'rgba(231, 76, 60, ' + (state.damageFlash * 0.18) + ')';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+    }
+    return;
+  }
+
+  const theme=level?level.theme:'grass';
+  drawSky(theme); drawClouds(); drawMountains(theme); drawGround(theme);
+
+  if (level && level.isBossLevel){
+    if (!state.bossDefeated || state.dragonVanishT > 0){
+      if (state.bossDefeated && state.dragonVanishT > 0){
+        const a = state.dragonVanishT / 140;
+        ctx.save(); ctx.globalAlpha = a; drawBossDragon(); ctx.restore();
+      } else {
+        drawBossDragon();
+        drawDragonHealthBar();
+      }
+    }
+    if (state.gateActive) drawFinalGate();
+    drawAbangAdib();
+    drawFireballs();
+    drawBossProjectiles();
+  } else if (level){
+    drawObstacle();
+    if(solved) drawSummoned();
+    drawReward();
+    drawCastle();
+    drawFlag();
+    drawEnemies();
+  }
+
+  if (state.ridingBird) drawBirdUnderHero();
+  drawHero();
+  if (level && level.isBossLevel && state.battleActive) drawPlayerHealthBar();
+  drawParticles(); drawFloaters();
+
+  if (state.gateActive){
+    const gx = GATE_X - state.cameraX;
+    if (gx < W + 100){
+      ctx.save();
+      const pulse = 1 + Math.sin(state.time * 0.25) * 0.12;
+      ctx.translate(gx, GROUND_Y - 260);
+      ctx.scale(pulse, pulse);
+      ctx.font = 'bold 20px monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#000'; ctx.fillText('➡ ENTER GATE', 2, 2);
+      ctx.fillStyle = '#ffd700'; ctx.fillText('➡ ENTER GATE', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  if (state.damageFlash > 0.01){
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle = 'rgba(231, 76, 60, ' + (state.damageFlash * 0.18) + ')';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+}
+
+function drawBirdUnderHero(){
+  const bx = hero.x - state.cameraX + hero.w/2;
+  const by = hero.y + hero.h + 10;
+  const flap = Math.sin(state.time * 0.4) * 12;
+  ctx.save(); ctx.translate(bx, by);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.ellipse(0, 0, 28, 12, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-20, -4); ctx.lineTo(-40, -16 - flap); ctx.lineTo(-16, 4); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(20, -4); ctx.lineTo(40, -16 - flap); ctx.lineTo(16, 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffa500';
+  ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(34, -2); ctx.lineTo(34, 2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawReward(){
+  if (!rewardObj || rewardObj.collected) return;
+  if (!solved) return;
+  const x = rewardObj.x - state.cameraX;
+  const y = GROUND_Y - 60 + Math.sin(state.time * 0.15) * 6;
+  ctx.save();
+  ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 24;
+  ctx.font = '64px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(rewardObj.item.icon, x, y);
+  ctx.restore();
+  ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#000'; ctx.fillText(rewardObj.item.name, x+1, y-48);
+  ctx.fillStyle = '#ffd700'; ctx.fillText(rewardObj.item.name, x, y-49);
+  ctx.textAlign = 'left';
+}
+
+function drawSky(theme){
+  let top,bot;
+  if(theme==='grass'){top='#5c94fc';bot='#a8d8ff';}
+  else if(theme==='cave'){top='#1a1a2e';bot='#2c2c54';}
+  else if(theme==='sky'){top='#74b9ff';bot='#dfe6e9';}
+  else {top='#2d1b4e';bot='#6c3483';}
+  const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,top); g.addColorStop(1,bot);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawClouds(){ const baseOff=state.cameraX*0.3; for(let i=0;i<8;i++){ const x=((i*260)-baseOff)%(W+200)-100, y=60+(i%3)*45; drawCloud(x,y,1+(i%2)*0.3); } }
+function drawCloud(x,y,s){ ctx.fillStyle='#fff'; [[0,0,30,18],[22,-8,34,22],[48,0,28,18],[14,12,44,16]].forEach(([dx,dy,w,h])=>{ ctx.fillRect(x+dx*s,y+dy*s,w*s,h*s); }); }
+function drawMountains(theme){
+  if(theme!=='grass'&&theme!=='sky') return;
+  const off=state.cameraX*0.4;
+  for(let i=0;i<8;i++){
+    const x=((i*320)-off)%(W+400)-200, mh=140+(i%3)*60;
+    ctx.fillStyle=theme==='grass'?'#2e8b57':'#7fb8d6';
+    ctx.beginPath(); ctx.moveTo(x,GROUND_Y); ctx.lineTo(x+140,GROUND_Y-mh); ctx.lineTo(x+280,GROUND_Y); ctx.closePath(); ctx.fill();
+  }
+}
+function drawGround(theme){
+  let topCol='#7cfc00',dirtCol='#8b4513',lineCol='#5a2d0c';
+  if(theme==='cave'){topCol='#4a4a6a';dirtCol='#2a2a3e';lineCol='#18182a';}
+  else if(theme==='sky'){topCol='#f8f9fa';dirtCol='#dfe6e9';lineCol='#b2bec3';}
+  else if(theme==='castle'){topCol='#7f8c8d';dirtCol='#34495e';lineCol='#2c3e50';}
+  ctx.fillStyle=dirtCol; ctx.fillRect(0,GROUND_Y,W,H-GROUND_Y);
+  ctx.fillStyle=topCol; ctx.fillRect(0,GROUND_Y,W,16);
+  ctx.strokeStyle=lineCol; ctx.lineWidth=2;
+  const brickW=64, off=state.cameraX%brickW;
+  for(let x=-off;x<W;x+=brickW){ ctx.strokeRect(x,GROUND_Y+16,brickW,32); ctx.strokeRect(x+brickW/2,GROUND_Y+48,brickW,32); }
+}
+
+function drawObstacle(){
+  if(solved) return;
+  const lv=level, x=lv.obstacleX-state.cameraX, y=GROUND_Y;
+  const idx = state.level;
+  if (idx === 0){
+    ctx.fillStyle='#1e6091'; ctx.fillRect(x-140,y-30,340,50);
+    ctx.fillStyle='#2980b9'; for(let i=0;i<9;i++) ctx.fillRect(x-140+i*36,y-26+(i%2)*12,24,5);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🌊 SEA',x+40,y-55);
+  } else if (idx === 1){
+    ctx.fillStyle='#8b4513'; ctx.fillRect(x+40,y-140,30,140);
+    ctx.fillStyle='#7ed957'; for(let i=0;i<5;i++){ ctx.beginPath(); ctx.arc(x+55 + Math.cos(i*1.3)*30, y-190 + Math.sin(i*1.3)*30, 42, 0, Math.PI*2); ctx.fill(); }
+    ctx.fillStyle='#3cb043'; ctx.beginPath(); ctx.arc(x+55, y-200, 55, 0, Math.PI*2); ctx.fill();
+    ctx.font='36px sans-serif'; ctx.fillText('🍎',x+35,y-190); ctx.fillText('🍊',x+75,y-170);
+  } else if (idx === 2){
+    ctx.fillStyle='#5c4033'; ctx.fillRect(x-80,y-160,240,160);
+    ctx.fillStyle='#2c3e50'; for(let i=0;i<6;i++) ctx.fillRect(x-80 + i*46,y-160,8,160);
+    ctx.fillStyle='#0006'; ctx.fillRect(x-80,y-160,240,6);
+    ctx.font='48px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText('🦁',x+40,y-80);
+    ctx.font='bold 18px monospace'; ctx.fillStyle='#fff'; ctx.fillText('🔒 CAGED',x+30,y-175);
+  } else if (idx === 3){
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.ellipse(x+80,y-70,180,120,0,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 22px monospace'; ctx.fillText('🕳️ DEEP HOLE',x+10,y-200);
+  } else if (idx === 4){
+    ctx.fillStyle='#8b4513'; ctx.fillRect(x-10,y-220,180,220);
+    ctx.fillStyle='#c0392b'; ctx.fillRect(x+20,y-180,120,180);
+    ctx.fillStyle='#f1c40f'; ctx.font='48px sans-serif'; ctx.fillText('🔒',x+60,y-90);
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🚪 LOCKED',x+20,y-240);
+  } else if (idx === 5){
+    const colors=['#ff3b3b','#ff8c00','#ffd700','#2ecc71','#3498db','#9b59b6'];
+    colors.forEach((c,i)=>{ ctx.strokeStyle=c; ctx.lineWidth=18; ctx.beginPath(); ctx.arc(x+80,y,140-i*18,Math.PI,0); ctx.stroke(); });
+    ctx.fillStyle='#fff'; ctx.font='bold 20px monospace'; ctx.fillText('🌈 RAINBOW',x+15,y-190);
+  } else if (idx === 6){
+    const fh = 100 + Math.sin(state.time*0.3)*20;
+    ctx.fillStyle='#ff4500'; ctx.beginPath(); ctx.moveTo(x-30,y); ctx.lineTo(x,y-fh); ctx.lineTo(x+30,y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#ff8c00'; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+30,y-fh*0.7); ctx.lineTo(x+60,y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.moveTo(x+15,y); ctx.lineTo(x+40,y-fh*0.5); ctx.lineTo(x+65,y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font='bold 22px monospace'; ctx.fillText('🔥 FIRE',x+10,y-130);
+  }
+}
+function drawSummoned(){
+  const lv=level, x=lv.obstacleX-state.cameraX, y=GROUND_Y;
+  const scale=1+summonAnim*0.3, alpha=1-summonAnim*0.5;
+  ctx.save(); ctx.globalAlpha=alpha; ctx.translate(x+60,y-60); ctx.scale(scale,scale);
+  ctx.shadowColor='#ffd700'; ctx.shadowBlur=20+summonAnim*40;
+  ctx.font='64px sans-serif'; ctx.textAlign='center'; ctx.fillText(chosenOption.emoji,0,0);
+  ctx.restore(); ctx.textAlign='left'; ctx.shadowBlur=0;
+}
+function drawCastle(){
+  const endX=level.length-200-state.cameraX; if(endX>W+50) return;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(endX,GROUND_Y-200,160,200);
+  ctx.fillRect(endX-20,GROUND_Y-240,40,60); ctx.fillRect(endX+140,GROUND_Y-240,40,60);
+  ctx.fillRect(endX+60,GROUND_Y-260,40,80);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(endX+60,GROUND_Y-80,40,80);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(endX+76,GROUND_Y-300,4,40);
+  ctx.beginPath(); ctx.moveTo(endX+80,GROUND_Y-300); ctx.lineTo(endX+110,GROUND_Y-288); ctx.lineTo(endX+80,GROUND_Y-276); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(endX+30,GROUND_Y-160,20,30); ctx.fillRect(endX+110,GROUND_Y-160,20,30);
+}
+function drawFlag(){
+  const fx=20-state.cameraX;
+  ctx.fillStyle='#7f8c8d'; ctx.fillRect(fx,GROUND_Y-80,4,80);
+  ctx.fillStyle='#27ae60'; ctx.beginPath(); ctx.moveTo(fx+4,GROUND_Y-80); ctx.lineTo(fx+44,GROUND_Y-66); ctx.lineTo(fx+4,GROUND_Y-52); ctx.closePath(); ctx.fill();
+}
+
+function drawEnemies(){
+  enemies.forEach(e => {
+    const sx = e.x - state.cameraX, sy = e.y + (e.resolved ? 0 : Math.sin(e.animT)*4);
+    if (sx < -100 || sx > W + 100) return;
+    ctx.fillStyle = '#00000040'; ctx.beginPath(); ctx.ellipse(sx + e.w/2, GROUND_Y + 2, e.w*0.45, 6, 0, 0, Math.PI*2); ctx.fill();
+    ctx.save(); ctx.globalAlpha = e.resolved ? 0.7 : 1;
+    ctx.fillStyle = e.def.color; ctx.fillRect(sx + 6, sy + 10, e.w - 12, e.h - 12);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.moveTo(sx + 10, sy + 12); ctx.lineTo(sx + 18, sy); ctx.lineTo(sx + 26, sy + 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(sx + 24, sy + 12); ctx.lineTo(sx + 32, sy); ctx.lineTo(sx + 40, sy + 12); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(sx + 14, sy + 22, 8, 8); ctx.fillRect(sx + 28, sy + 22, 8, 8);
+    ctx.fillStyle = '#000'; ctx.fillRect(sx + 16, sy + 24, 4, 4); ctx.fillRect(sx + 30, sy + 24, 4, 4);
+    ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(e.def.emoji, sx + e.w/2, sy + e.h - 4);
+    ctx.restore(); ctx.textAlign = 'left';
+  });
+  ghosts.forEach(g => {
+    const bobY = Math.sin(g.bobT) * 14, sx = g.x - state.cameraX, sy = g.y + bobY;
+    if (sx < -100 || sx > W + 100) return;
+    ctx.save(); ctx.globalAlpha = g.resolved ? 0.6 : 0.9;
+    ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(sx + g.w/2, GROUND_Y + 2, g.w*0.4, 5, 0, 0, Math.PI*2); ctx.fill();
+    ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18; ctx.fillStyle = g.def.color;
+    ctx.beginPath(); ctx.arc(sx + g.w/2, sy + g.h/2 - 4, g.w/2, Math.PI, 0, false);
+    ctx.lineTo(sx + g.w - 2, sy + g.h - 6); ctx.lineTo(sx + g.w - 10, sy + g.h - 12); ctx.lineTo(sx + g.w - 18, sy + g.h - 4);
+    ctx.lineTo(sx + 18, sy + g.h - 4); ctx.lineTo(sx + 10, sy + g.h - 12); ctx.lineTo(sx + 2, sy + g.h - 6); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#2c3e50';
+    ctx.beginPath(); ctx.arc(sx + g.w/2 - 8, sy + g.h/2 - 4, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx + g.w/2 + 8, sy + g.h/2 - 4, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.font = '24px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(g.def.emoji, sx + g.w/2, sy + g.h/2 + 6);
+    ctx.restore(); ctx.textAlign = 'left';
+  });
+  if (enemyDefeatedEffect){ const ef = enemyDefeatedEffect, sx = ef.x - state.cameraX, a = Math.max(0, 1 - ef.t / 60); ctx.save(); ctx.globalAlpha = a; ctx.font = '44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ef.emoji, sx, ef.y - ef.t * 1.2); ctx.restore(); ctx.textAlign = 'left'; }
+  if (ghostDefeatedEffect){ const ef = ghostDefeatedEffect, sx = ef.x - state.cameraX, a = Math.max(0, 1 - ef.t / 60); ctx.save(); ctx.globalAlpha = a; ctx.font = '44px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ef.emoji, sx, ef.y - ef.t * 1.2); ctx.restore(); ctx.textAlign = 'left'; }
+}
+
+function drawBossDragon(){
+  const sx = DRAGON_X - state.cameraX;
+  if (sx < -350 || sx > W + 250) return;
+  const baseY = GROUND_Y;
+  const breathe = Math.sin(state.time * 0.06) * 3;
+  const jawOpen = dragonBreathT > 0 ? 10 : Math.max(0, Math.sin(state.time * 0.08) * 2 + 2);
+  const defeated = state.bossDefeated;
+
+  ctx.save(); ctx.translate(sx, baseY);
+  ctx.fillStyle = '#00000070'; ctx.beginPath(); ctx.ellipse(85, 4, 115, 15, 0, 0, Math.PI*2); ctx.fill();
+  if (defeated) { ctx.globalAlpha = 0.35; ctx.rotate(-0.14); }
+
+  const px = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y - breathe), Math.round(w), Math.round(h)); };
+
+  px(110, -92, 44, 22, '#b31510'); px(144, -80, 42, 18, '#c81e14'); px(178, -68, 34, 16, '#b31510');
+  px(204, -82, 24, 18, '#d62818'); px(218, -104, 16, 26, '#c81e14'); px(222, -122, 12, 22, '#b31510');
+  px(122, -73, 46, 8, '#f29d28'); px(158, -64, 44, 8, '#e58a1c'); px(194, -58, 26, 6, '#f29d28');
+  ctx.fillStyle = '#8f110c';
+  [[135,-90],[155,-78],[176,-68],[196,-64],[214,-86],[224,-108]].forEach(([tx,ty])=>{
+    ctx.beginPath(); ctx.moveTo(tx, ty - breathe); ctx.lineTo(tx + 8, ty - 14 - breathe); ctx.lineTo(tx + 14, ty - breathe); ctx.closePath(); ctx.fill();
+  });
+
+  ctx.fillStyle = '#8f110c';
+  ctx.beginPath(); ctx.moveTo(120, -215 - breathe); ctx.lineTo(162, -305 - breathe); ctx.lineTo(212, -272 - breathe); ctx.lineTo(182, -222 - breathe); ctx.lineTo(226, -242 - breathe); ctx.lineTo(172, -165 - breathe); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#4e0705'; ctx.lineWidth = 4; ctx.stroke();
+
+  ctx.fillStyle = '#b31510';
+  ctx.beginPath(); ctx.moveTo(105, -210 - breathe); ctx.lineTo(178, -290 - breathe); ctx.lineTo(242, -315 - breathe); ctx.lineTo(206, -208 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d62818';
+  ctx.beginPath(); ctx.moveTo(178, -290 - breathe); ctx.lineTo(242, -315 - breathe); ctx.lineTo(278, -245 - breathe); ctx.lineTo(252, -205 - breathe); ctx.lineTo(286, -170 - breathe); ctx.lineTo(230, -185 - breathe); ctx.lineTo(214, -130 - breathe); ctx.lineTo(188, -178 - breathe); ctx.lineTo(168, -192 - breathe); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8f110c'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(178, -290 - breathe); ctx.lineTo(278, -245 - breathe); ctx.moveTo(178, -290 - breathe); ctx.lineTo(252, -205 - breathe); ctx.moveTo(178, -290 - breathe); ctx.lineTo(214, -130 - breathe); ctx.stroke();
+  ctx.strokeStyle = '#3d0503'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(178, -290 - breathe); ctx.lineTo(242, -315 - breathe); ctx.lineTo(278, -245 - breathe); ctx.lineTo(252, -205 - breathe); ctx.lineTo(286, -170 - breathe); ctx.lineTo(230, -185 - breathe); ctx.lineTo(214, -130 - breathe); ctx.closePath(); ctx.stroke();
+  ctx.fillStyle = '#f0d8b0';
+  ctx.beginPath(); ctx.moveTo(230, -316 - breathe); ctx.lineTo(250, -330 - breathe); ctx.lineTo(256, -312 - breathe); ctx.closePath(); ctx.fill();
+
+  px(122, -96, 38, 54, '#b31510'); px(130, -52, 26, 44, '#c81e14');
+  ctx.fillStyle = '#b31510'; ctx.fillRect(126, -16 - breathe, 44, 16);
+  ctx.fillStyle = '#f6e3ba';
+  [[122,-16],[136,-16],[150,-16]].forEach(([cx,cy])=>{
+    ctx.beginPath(); ctx.moveTo(cx, cy - breathe); ctx.lineTo(cx + 8, cy - breathe); ctx.lineTo(cx + 4, cy + 14 - breathe); ctx.closePath(); ctx.fill();
+  });
+
+  px(58, -88, 36, 48, '#c81e14'); px(52, -48, 28, 44, '#b31510');
+  ctx.fillStyle = '#b31510'; ctx.fillRect(40, -16 - breathe, 42, 16);
+  ctx.fillStyle = '#f6e3ba';
+  [[38,-16],[50,-16],[62,-16]].forEach(([cx,cy])=>{
+    ctx.beginPath(); ctx.moveTo(cx, cy - breathe); ctx.lineTo(cx + 8, cy - breathe); ctx.lineTo(cx + 4, cy + 14 - breathe); ctx.closePath(); ctx.fill();
+  });
+
+  ctx.fillStyle = '#d62818';
+  ctx.beginPath(); ctx.moveTo(60, -185 - breathe); ctx.lineTo(128, -195 - breathe); ctx.lineTo(148, -118 - breathe); ctx.lineTo(132, -62 - breathe); ctx.lineTo(75, -70 - breathe); ctx.lineTo(52, -120 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e83b26'; ctx.fillRect(68, -176 - breathe, 44, 38); ctx.fillRect(82, -132 - breathe, 42, 34);
+
+  ctx.fillStyle = '#f5a623';
+  ctx.beginPath(); ctx.moveTo(62, -170 - breathe); ctx.lineTo(88, -172 - breathe); ctx.lineTo(94, -142 - breathe); ctx.lineTo(98, -110 - breathe); ctx.lineTo(86, -78 - breathe); ctx.lineTo(64, -86 - breathe); ctx.lineTo(56, -128 - breathe); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#c87a12'; ctx.lineWidth = 3;
+  for (let i = 0; i < 5; i++){ const ly = -158 - breathe + i * 17; ctx.beginPath(); ctx.moveTo(60, ly); ctx.lineTo(90 - i*2, ly + 4); ctx.stroke(); }
+
+  ctx.fillStyle = '#9e120d';
+  for (let i = 0; i < 5; i++){ const bx = 106 + i * 11, by = -200 - breathe + i * 11; ctx.beginPath(); ctx.moveTo(bx, by + 16); ctx.lineTo(bx + 12, by - 10); ctx.lineTo(bx + 20, by + 16); ctx.closePath(); ctx.fill(); }
+
+  px(66, -166, 28, 26, '#c81e14'); px(30, -152, 40, 18, '#d62818'); px(20, -148, 14, 20, '#b31510');
+  ctx.fillStyle = '#f6e3ba';
+  [[18,-134],[18,-122],[30,-118]].forEach(([cx,cy])=>{
+    ctx.beginPath(); ctx.moveTo(cx, cy - breathe); ctx.lineTo(cx - 12, cy + 4 - breathe); ctx.lineTo(cx + 2, cy + 10 - breathe); ctx.closePath(); ctx.fill();
+  });
+
+  ctx.fillStyle = '#d62818';
+  ctx.beginPath(); ctx.moveTo(68, -208 - breathe); ctx.lineTo(106, -218 - breathe); ctx.lineTo(118, -172 - breathe); ctx.lineTo(78, -164 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f5a623';
+  ctx.beginPath(); ctx.moveTo(66, -200 - breathe); ctx.lineTo(82, -204 - breathe); ctx.lineTo(86, -166 - breathe); ctx.lineTo(68, -168 - breathe); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = '#d62818';
+  ctx.beginPath(); ctx.moveTo(18, -232 - breathe); ctx.lineTo(68, -246 - breathe); ctx.lineTo(88, -212 - breathe); ctx.lineTo(66, -186 - breathe); ctx.lineTo(14, -206 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c81e14';
+  ctx.beginPath(); ctx.moveTo(-12, -218 - breathe); ctx.lineTo(24, -228 - breathe); ctx.lineTo(30, -204 - breathe); ctx.lineTo(-8, -200 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4e0705'; ctx.fillRect(-4, -216 - breathe, 6, 4);
+
+  ctx.fillStyle = '#b31510';
+  ctx.beginPath(); ctx.moveTo(-12, -200 - breathe + jawOpen); ctx.lineTo(34, -196 - breathe + jawOpen); ctx.lineTo(28, -180 - breathe + jawOpen); ctx.lineTo(-4, -186 - breathe + jawOpen); ctx.closePath(); ctx.fill();
+  if (jawOpen > 3){
+    ctx.fillStyle = '#4a0805'; ctx.fillRect(-8, -204 - breathe + jawOpen/2, 34, jawOpen);
+    ctx.fillStyle = '#ff9d00'; ctx.beginPath(); ctx.arc(-6, -200 - breathe + jawOpen/2, 7, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff36b'; ctx.beginPath(); ctx.arc(-6, -200 - breathe + jawOpen/2, 3.5, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.fillStyle = '#fff7e6';
+  for (let i = 0; i < 4; i++){ const tx = -6 + i * 8;
+    ctx.beginPath(); ctx.moveTo(tx, -206 - breathe); ctx.lineTo(tx + 4, -206 - breathe); ctx.lineTo(tx + 2, -196 - breathe); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(tx + 1, -194 - breathe + jawOpen); ctx.lineTo(tx + 5, -194 - breathe + jawOpen); ctx.lineTo(tx + 3, -186 - breathe + jawOpen); ctx.closePath(); ctx.fill();
+  }
+
+  ctx.fillStyle = '#f6e3ba';
+  ctx.beginPath(); ctx.moveTo(44, -242 - breathe); ctx.quadraticCurveTo(46, -274 - breathe, 74, -284 - breathe); ctx.quadraticCurveTo(58, -264 - breathe, 58, -240 - breathe); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#a88452'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(64, -244 - breathe); ctx.quadraticCurveTo(72, -274 - breathe, 100, -282 - breathe); ctx.quadraticCurveTo(84, -262 - breathe, 78, -238 - breathe); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#9e120d';
+  [[66,-228],[74,-212],[80,-198]].forEach(([hx,hy])=>{
+    ctx.beginPath(); ctx.moveTo(hx, hy - breathe); ctx.lineTo(hx + 18, hy - 8 - breathe); ctx.lineTo(hx + 4, hy + 10 - breathe); ctx.closePath(); ctx.fill();
+  });
+
+  ctx.fillStyle = '#ffd000';
+  ctx.beginPath(); ctx.moveTo(22, -224 - breathe); ctx.lineTo(36, -226 - breathe); ctx.lineTo(34, -218 - breathe); ctx.lineTo(20, -219 - breathe); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#1a0500'; ctx.fillRect(27, -225 - breathe, 3, 7);
+  ctx.strokeStyle = '#4e0705'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(16, -228 - breathe); ctx.lineTo(40, -234 - breathe); ctx.stroke();
+
+  ctx.strokeStyle = '#3d0503'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(60, -185 - breathe); ctx.lineTo(128, -195 - breathe); ctx.lineTo(148, -118 - breathe); ctx.lineTo(132, -62 - breathe); ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawDragonHealthBar(){
+  if (state.bossDefeated) return;
+  const sx = DRAGON_X - state.cameraX;
+  if (sx < -300 || sx > W + 200) return;
+  const barW = 200, barH = 18;
+  const bx = sx - 95;
+  const by = Math.max(52, GROUND_Y - 372);
+  ctx.save();
+  ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#000'; ctx.fillText('🐉 DRAGON', bx + barW/2 + 1, by - 7);
+  ctx.fillStyle = '#ffd700'; ctx.fillText('🐉 DRAGON', bx + barW/2, by - 8);
+  ctx.fillStyle = '#000000b0'; ctx.fillRect(bx - 3, by - 3, barW + 6, barH + 6);
+  ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 2; ctx.strokeRect(bx - 3, by - 3, barW + 6, barH + 6);
+  const pct = Math.max(0, Math.min(100, dragonHP));
+  const grad = ctx.createLinearGradient(bx, 0, bx + barW, 0);
+  grad.addColorStop(0, '#e74c3c'); grad.addColorStop(1, '#ff8c00');
+  ctx.fillStyle = grad; ctx.fillRect(bx, by, barW * (pct / 100), barH);
+  ctx.font = 'bold 13px monospace'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.fillText(pct.toFixed(2) + '%', bx + barW/2, by + 14);
+  ctx.restore();
+}
+
+function drawPlayerHealthBar(){
+  const hx = hero.x - state.cameraX + hero.w/2;
+  const hy = hero.y - 26;
+  const barW = 72, barH = 10;
+  const bx = hx - barW/2;
+  const by = hy;
+  ctx.save();
+  ctx.fillStyle = '#000000b0'; ctx.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(bx - 2, by - 2, barW + 4, barH + 4);
+  const pct = Math.max(0, Math.min(100, state.health));
+  let col = '#2ecc71';
+  if (pct < 20) col = '#e74c3c'; else if (pct < 40) col = '#f39c12';
+  ctx.fillStyle = col; ctx.fillRect(bx, by, barW * (pct / 100), barH);
+  ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  ctx.fillText('❤️ ' + Math.round(pct) + '%', hx, by - 5);
+  ctx.restore();
+}
+
+function drawFireballs(){
+  fireballs.forEach(f=>{
+    const sx = f.x - state.cameraX;
+    ctx.save();
+    ctx.shadowColor = '#ff6b00'; ctx.shadowBlur = 22;
+    ctx.fillStyle = '#ff4d00'; ctx.beginPath(); ctx.arc(sx, f.y, f.r + 4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ff9d00'; ctx.beginPath(); ctx.arc(sx, f.y, f.r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff36b'; ctx.beginPath(); ctx.arc(sx - 2, f.y - 2, f.r * 0.5, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawBossProjectiles(){
+  bossProjectiles.forEach(p=>{
+    const sx = p.x - state.cameraX;
+    if (p.type === 'slash' || p.type === 'bash'){
+      const u = Math.min(1, p.t / 10), tx = p.tx - state.cameraX;
+      const cx = sx + (tx - sx)*u, cy = p.y + (p.ty - p.y)*u;
+      ctx.save(); ctx.translate(cx, cy);
+      if (p.type === 'slash'){
+        ctx.shadowColor = '#7cf7ff'; ctx.shadowBlur = 24;
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.arc(-20, 0, 38, -1.1 + u*0.5, 1.1 + u*0.5); ctx.stroke();
+        ctx.strokeStyle = '#7cf7ff'; ctx.lineWidth = 4; ctx.stroke();
+      } else {
+        ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 20;
+        ctx.font = '48px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🛡️', 0, 16);
+      }
+      ctx.restore();
+    } else if (p.type === 'arrow'){
+      const angle = Math.atan2(p.vy, p.vx);
+      ctx.save(); ctx.translate(sx, p.y); ctx.rotate(angle);
+      ctx.shadowColor = '#ff6b00'; ctx.shadowBlur = 18;
+      for (let t = 1; t <= 3; t++){ ctx.fillStyle = `rgba(255, ${100+t*30}, 0, ${0.5/t})`; ctx.beginPath(); ctx.arc(-t*14, 0, 8 - t*2, 0, Math.PI*2); ctx.fill(); }
+      ctx.strokeStyle = '#f5deb3'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(10, 0); ctx.stroke();
+      ctx.fillStyle = '#ff6b00';
+      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(6, -6); ctx.lineTo(8, 0); ctx.lineTo(6, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(12, 0, 3, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    } else if (p.type === 'rifle'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      ctx.save();
+      ctx.shadowColor = '#00e5ff'; ctx.shadowBlur = 25;
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(sx, p.y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx, p.y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.arc(sx, p.y, 10, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    } else if (p.type === 'spear'){
+      const angle = Math.atan2(p.vy, p.vx);
+      ctx.save(); ctx.translate(sx, p.y); ctx.rotate(angle);
+      ctx.shadowColor = '#a8e6cf'; ctx.shadowBlur = 16;
+      for (let t = 1; t <= 3; t++){ ctx.strokeStyle = `rgba(168, 230, 207, ${0.6/t})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-t*16, Math.sin(t + state.time*10)*4); ctx.lineTo(-t*16 - 10, 0); ctx.stroke(); }
+      ctx.strokeStyle = '#8b6914'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(14, 0); ctx.stroke();
+      ctx.fillStyle = '#dff6ff';
+      ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(12, -6); ctx.lineTo(14, 0); ctx.lineTo(12, 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (p.type === 'hammer'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      const u = Math.min(1, p.t / 14);
+      const curX = sx + (tx - sx) * u;
+      const curY = p.y + (ty - p.y) * u - Math.sin(u * Math.PI) * 60;
+      ctx.save(); ctx.translate(curX, curY); ctx.rotate(p.t * 0.4);
+      ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 16;
+      ctx.fillStyle = '#8b4513'; ctx.fillRect(-16, -3, 24, 6);
+      ctx.fillStyle = '#7f8c8d'; ctx.fillRect(-24, -14, 18, 28);
+      ctx.fillStyle = '#ecf0f1'; ctx.fillRect(-24, -14, 18, 6);
+      ctx.restore();
+    } else if (p.type === 'trident'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      ctx.save();
+      ctx.shadowColor = '#3498db'; ctx.shadowBlur = 20;
+      const wav = Math.sin(state.time * 8) * 8;
+      ctx.strokeStyle = '#3498db'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(sx, p.y);
+      for (let i = 1; i <= 6; i++){
+        const u = i / 6;
+        ctx.lineTo(sx + (tx - sx) * u + Math.sin(u * 10 + state.time * 8) * wav, p.y + (ty - p.y) * u + Math.cos(u * 10 + state.time * 8) * wav * 0.5);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#7cf7ff'; ctx.lineWidth = 3; ctx.stroke();
+      if (Math.random() < 0.5){ ctx.strokeStyle = '#fff36b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(tx + Math.random()*20-10, ty + Math.random()*20-10); ctx.lineTo(tx + Math.random()*30-15, ty + Math.random()*30-15); ctx.stroke(); }
+      ctx.restore();
+    } else if (p.type === 'fire'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      const u = Math.min(1, p.t / 10);
+      const curX = sx + (tx - sx) * u;
+      const curY = p.y + (ty - p.y) * u - Math.sin(u * Math.PI) * 80;
+      ctx.save(); ctx.translate(curX, curY);
+      ctx.shadowColor = '#ff6b00'; ctx.shadowBlur = 25;
+      ctx.fillStyle = '#ff4500';
+      ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#ff9d00';
+      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff36b';
+      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill();
+      // Fire stream trail
+      for (let t = 1; t <= 4; t++){
+        ctx.fillStyle = `rgba(255, ${100 + t*20}, 0, ${0.5 - t*0.1})`;
+        ctx.beginPath(); ctx.arc(-t*12, t*4, 10 - t*1.5, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    } else if (p.type === 'water'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      const u = Math.min(1, p.t / 10);
+      const curX = sx + (tx - sx) * u;
+      const curY = p.y + (ty - p.y) * u - Math.sin(u * Math.PI) * 80;
+      ctx.save(); ctx.translate(curX, curY);
+      ctx.shadowColor = '#3498db'; ctx.shadowBlur = 25;
+      ctx.fillStyle = '#3498db';
+      ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#7cf7ff';
+      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill();
+      // Water stream trail
+      for (let t = 1; t <= 4; t++){
+        ctx.fillStyle = `rgba(52, 152, 219, ${0.5 - t*0.1})`;
+        ctx.beginPath(); ctx.arc(-t*12, t*4, 10 - t*1.5, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    } else if (p.type === 'lightning'){
+      const tx = p.tx - state.cameraX, ty = p.ty;
+      ctx.save();
+      ctx.shadowColor = '#7cf7ff'; ctx.shadowBlur = 20;
+      ctx.strokeStyle = '#7cf7ff'; ctx.lineWidth = 5;
+      ctx.beginPath();
+      const segs = 7;
+      const sx0 = sx, sy0 = p.y;
+      ctx.moveTo(sx0, sy0);
+      for (let i = 1; i <= segs; i++){
+        const u = i / segs;
+        const nx = sx0 + (tx - sx0) * u + (i < segs ? (Math.random()*26 - 13) : 0);
+        const ny = sy0 + (ty - sy0) * u + (i < segs ? (Math.random()*26 - 13) : 0);
+        ctx.lineTo(nx, ny);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    }
+  });
+}
+
+function drawAbangAdib(){
+  if (!adib.active) return;
+  const sx = adib.x - state.cameraX;
+  const sy = adib.y;
+  ctx.save(); ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#000'; ctx.fillText('Abang Adib', sx + 22, sy - 44);
+  ctx.fillStyle = '#7cf7ff'; ctx.fillText('Abang Adib', sx + 20, sy - 45);
+  ctx.restore();
+
+  ctx.save();
+  ctx.shadowColor = ADIB_COLORS[adib.colorIdx]; ctx.shadowBlur = 20;
+
+  ctx.fillStyle = '#1e6fd9';
+  ctx.beginPath(); ctx.moveTo(sx - 4, sy - 18); ctx.quadraticCurveTo(sx - 38, sy - 8, sx - 46, sy + 20); ctx.quadraticCurveTo(sx - 22, sy + 26, sx - 2, sy + 18); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = '#3498db'; ctx.fillRect(sx, sy - 16, 26, 30);
+
+  ctx.fillStyle = '#ffd700';
+  ctx.beginPath(); ctx.moveTo(sx + 13, sy - 8); ctx.lineTo(sx + 20, sy - 1); ctx.lineTo(sx + 13, sy + 8); ctx.lineTo(sx + 6, sy - 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e74c3c'; ctx.fillRect(sx + 11, sy - 4, 4, 6);
+
+  ctx.fillStyle = '#1e6fd9'; ctx.fillRect(sx + 3, sy + 14, 8, 16); ctx.fillRect(sx + 15, sy + 14, 8, 16);
+  ctx.fillStyle = '#e74c3c'; ctx.fillRect(sx + 2, sy + 28, 10, 6); ctx.fillRect(sx + 14, sy + 28, 10, 6);
+
+  ctx.fillStyle = '#fdbcb4'; ctx.fillRect(sx + 5, sy - 34, 16, 18);
+  ctx.fillStyle = '#2c3e50'; ctx.fillRect(sx + 5, sy - 36, 16, 6);
+  ctx.fillStyle = '#000'; ctx.fillRect(sx + 8, sy - 27, 2, 3); ctx.fillRect(sx + 16, sy - 27, 2, 3);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(sx + 10, sy - 22, 6, 1);
+
+  ctx.fillStyle = '#3498db'; ctx.fillRect(sx - 6, sy - 12, 8, 16); ctx.fillRect(sx + 26, sy - 14, 8, 18);
+  ctx.fillStyle = '#fdbcb4'; ctx.fillRect(sx - 8, sy + 2, 8, 8); ctx.fillRect(sx + 28, sy + 2, 8, 8);
+  ctx.restore();
+
+  if (adib.arrived && state.battleActive && !state.bossDefeated && !state.castleScene){
+    const beamColor = ADIB_COLORS[adib.colorIdx];
+    const bx0 = sx + 34, by0 = sy + 6;
+    const bx1 = (DRAGON_X + 40) - state.cameraX, by1 = GROUND_Y - 200;
+    ctx.save();
+    ctx.strokeStyle = beamColor; ctx.shadowColor = beamColor; ctx.shadowBlur = 20; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(bx0, by0);
+    const segs = 10;
+    for (let i = 1; i <= segs; i++){
+      const u = i / segs;
+      const nx = bx0 + (bx1 - bx0) * u;
+      const ny = by0 + (by1 - by0) * u + Math.sin(state.time * 0.35 + i) * 8;
+      ctx.lineTo(nx, ny);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.shadowColor = beamColor; ctx.shadowBlur = 30;
+    ctx.fillStyle = beamColor; ctx.beginPath(); ctx.arc(bx1, by1, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx1, by1, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawFinalGate(){
+  const gx = GATE_X - state.cameraX;
+  if (gx < -200 || gx > W + 200) return;
+  ctx.fillStyle = '#7f8c8d'; ctx.fillRect(gx - 70, GROUND_Y - 260, 140, 260);
+  ctx.fillStyle = '#2c3e50';
+  ctx.beginPath();
+  ctx.moveTo(gx - 46, GROUND_Y); ctx.lineTo(gx - 46, GROUND_Y - 170);
+  ctx.quadraticCurveTo(gx, GROUND_Y - 235, gx + 46, GROUND_Y - 170);
+  ctx.lineTo(gx + 46, GROUND_Y); ctx.closePath(); ctx.fill();
+
+  const glow = 0.55 + Math.sin(state.time * 0.15) * 0.25;
+  ctx.save();
+  ctx.shadowColor = '#7cf7ff'; ctx.shadowBlur = 30;
+  ctx.fillStyle = 'rgba(124, 247, 255, ' + glow + ')';
+  ctx.beginPath();
+  ctx.moveTo(gx - 40, GROUND_Y - 6); ctx.lineTo(gx - 40, GROUND_Y - 165);
+  ctx.quadraticCurveTo(gx, GROUND_Y - 222, gx + 40, GROUND_Y - 165);
+  ctx.lineTo(gx + 40, GROUND_Y - 6); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.globalAlpha = 0.7;
+  for (let i = 0; i < 3; i++){
+    const rr = 16 + i * 10;
+    const ang = state.time * 0.06 + i * 1.2;
+    ctx.beginPath(); ctx.arc(gx, GROUND_Y - 100, rr, ang, ang + Math.PI * 1.3); ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#000'; ctx.fillText('🏰 FINAL GATE', gx + 2, GROUND_Y - 280);
+  ctx.fillStyle = '#ffd700'; ctx.fillText('🏰 FINAL GATE', gx, GROUND_Y - 281);
+  ctx.restore();
+}
+
+function drawCastleInterior(){
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#3b1f4a'); g.addColorStop(1,'#6e3a63');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#4a2c55'; ctx.fillRect(0, 0, W, GROUND_Y);
+  ctx.strokeStyle = '#2e1936'; ctx.lineWidth = 2;
+  for (let y = 0; y < GROUND_Y; y += 48){
+    for (let x = ((y/48)%2)*48; x < W; x += 96) ctx.strokeRect(x, y, 96, 48);
+  }
+  ctx.fillStyle = '#8b1e3f'; ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  ctx.fillStyle = '#ffd700'; ctx.fillRect(0, GROUND_Y, W, 8);
+  ctx.fillStyle = '#5c2a6b';
+  ctx.beginPath();
+  ctx.moveTo(240, GROUND_Y); ctx.lineTo(240, 150);
+  ctx.quadraticCurveTo(480, 30, 720, 150);
+  ctx.lineTo(720, GROUND_Y); ctx.closePath(); ctx.fill();
+  ctx.save();
+  ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center';
+  ctx.restore();
+  [120, 840].forEach((tx)=>{
+    ctx.fillStyle = '#5c4033'; ctx.fillRect(tx - 4, 200, 8, 90);
+    const fl = 0.7 + Math.sin(state.time * 0.3 + tx) * 0.3;
+    ctx.save();
+    ctx.shadowColor = '#ff9d00'; ctx.shadowBlur = 25;
+    ctx.fillStyle = 'rgba(255, 165, 0, ' + fl + ')'; ctx.beginPath(); ctx.arc(tx, 192, 16, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff36b'; ctx.beginPath(); ctx.arc(tx, 190, 7, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawFamily(){
+  const centerX = 480;
+  const spacing = 118;
+  const startX = centerX - ((FAMILY.length - 1) / 2) * spacing;
+  FAMILY.forEach((member, i) => {
+    const fx = startX + i * spacing;
+    const fy = GROUND_Y - 2;
+    const bob = Math.sin(state.time * 0.1 + i) * 3;
+    drawFamilyMember(fx, fy + bob, member);
+  });
+}
+
+function drawFamilyMember(cx, cy, member){
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = '#00000055'; ctx.beginPath(); ctx.ellipse(0, 2, 22, 6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = member.dress;
+  ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-12, -46); ctx.lineTo(12, -46); ctx.lineTo(20, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = member.hair; ctx.fillRect(-13, -84, 26, 26);
+  ctx.fillStyle = '#fdbcb4'; ctx.fillRect(-11, -78, 22, 22);
+  ctx.fillStyle = '#000'; ctx.fillRect(-6, -70, 3, 4); ctx.fillRect(4, -70, 3, 4);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(-3, -62, 8, 2);
+  ctx.fillStyle = '#ff9eb5'; ctx.fillRect(-10, -66, 4, 3); ctx.fillRect(7, -66, 4, 3);
+  if (member.crown){
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.moveTo(-12, -84); ctx.lineTo(-8, -94); ctx.lineTo(-4, -86); ctx.lineTo(0, -98); ctx.lineTo(4, -86); ctx.lineTo(8, -94); ctx.lineTo(12, -84);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e74c3c'; ctx.fillRect(-2, -90, 4, 4);
+  }
+  ctx.fillStyle = '#fdbcb4';
+  const wave = Math.sin(state.time * 0.16 + cx * 0.02) * 4;
+  ctx.fillRect(-22, -50 + wave, 6, 18); ctx.fillRect(16, -50 - wave, 6, 18);
+  ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#000'; ctx.fillText(member.name, 2, -112);
+  ctx.fillStyle = '#ffd700'; ctx.fillText(member.name, 0, -113);
+  ctx.restore();
+}
+
+function drawHero(){
+  const x=hero.x-state.cameraX, y=hero.y, w=hero.w, h=hero.h;
+  if(hero.invuln>0 && Math.floor(hero.invuln*10)%2===0) return;
+  ctx.save();
+  if (hero.invincible > 0){ ctx.shadowColor = `hsl(${(state.time*10)%360},100%,60%)`; ctx.shadowBlur = 20; }
+  ctx.translate(x+w/2,y); ctx.scale(hero.facing,1);
+  ctx.fillStyle='#00000040'; ctx.beginPath(); ctx.ellipse(0,h+4,w*0.4,6,0,0,Math.PI*2); ctx.fill();
+  const legOffset=Math.sin(hero.animT)*4;
+  ctx.fillStyle='#2980b9'; ctx.fillRect(-14+legOffset,h-18,12,18); ctx.fillRect(2-legOffset,h-18,12,18);
+  ctx.fillStyle='#8b4513'; ctx.fillRect(-16+legOffset,h-6,16,6); ctx.fillRect(0-legOffset,h-6,16,6);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16,h-42,32,26);
+  ctx.fillStyle='#3498db'; ctx.fillRect(-14,h-50,28,10);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-10,h-50,5,10); ctx.fillRect(5,h-50,5,10);
+  ctx.fillStyle='#f1c40f'; ctx.fillRect(-10,h-42,5,5); ctx.fillRect(5,h-42,5,5);
+  ctx.fillStyle='#fdbcb4'; ctx.fillRect(-14,h-66,28,18);
+  ctx.fillStyle='#e74c3c'; ctx.fillRect(-16,h-70,32,10); ctx.fillRect(2,h-68,18,8);
+  ctx.fillStyle='#c0392b'; ctx.fillRect(10,h-64,12,4);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-4,h-58,4,6); ctx.fillRect(6,h-58,4,6);
+  ctx.fillStyle='#fff'; ctx.fillRect(-3,h-57,2,2); ctx.fillRect(7,h-57,2,2);
+  ctx.fillStyle='#2c3e50'; ctx.fillRect(-2,h-52,12,4);
+
+  if (state.battleActive && bossWeapon && !state.battleEnded && level && level.isBossLevel){
+    const swing = hero.attackAnim > 0 ? Math.sin((18 - hero.attackAnim) / 18 * Math.PI) * -0.7 : 0;
+    ctx.save();
+    ctx.translate(16, h - 28);
+    ctx.rotate(-0.35 + swing);
+    if (bossWeapon.word === 'SWORD'){
+      ctx.fillStyle = '#dff6ff'; ctx.fillRect(0, -4, 34, 7);
+      ctx.beginPath(); ctx.moveTo(34, -4); ctx.lineTo(44, -0.5); ctx.lineTo(34, 3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f1c40f'; ctx.fillRect(-4, -8, 6, 15);
+      ctx.fillStyle = '#8b4513'; ctx.fillRect(-12, -2, 8, 4);
+    } else if (bossWeapon.word === 'BOW'){
+      ctx.strokeStyle = '#8b4513'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(6, 0, 22, -Math.PI * 0.55, Math.PI * 0.55, false); ctx.stroke();
+      ctx.strokeStyle = '#f5deb3'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(6 + Math.cos(-Math.PI*0.55)*22, Math.sin(-Math.PI*0.55)*22); ctx.lineTo(6 + Math.cos(Math.PI*0.55)*22, Math.sin(Math.PI*0.55)*22); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(24, 0); ctx.stroke();
+    } else if (bossWeapon.word === 'RIFLE'){
+      ctx.fillStyle = '#8b4513'; ctx.fillRect(-14, -4, 36, 8);
+      ctx.fillStyle = '#7f8c8d'; ctx.fillRect(10, -3, 38, 6);
+      ctx.fillStyle = '#2c3e50'; ctx.fillRect(-14, -4, 10, 12);
+    } else if (bossWeapon.word === 'SPEAR'){
+      ctx.strokeStyle = '#8b6914'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(32, 0); ctx.stroke();
+      ctx.fillStyle = '#dff6ff';
+      ctx.beginPath(); ctx.moveTo(40, 0); ctx.lineTo(28, -6); ctx.lineTo(30, 0); ctx.lineTo(28, 6); ctx.closePath(); ctx.fill();
+    } else if (bossWeapon.word === 'HAMMER'){
+      ctx.fillStyle = '#8b4513'; ctx.fillRect(-14, -3, 30, 6);
+      ctx.fillStyle = '#7f8c8d'; ctx.fillRect(16, -14, 18, 28);
+      ctx.fillStyle = '#ecf0f1'; ctx.fillRect(16, -14, 18, 6);
+    } else if (bossWeapon.word === 'TRIDENT'){
+      ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(30, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(30, -10); ctx.moveTo(30, 0); ctx.lineTo(30, 10); ctx.moveTo(30, 0); ctx.lineTo(44, 0); ctx.stroke();
+      ctx.fillStyle = '#dff6ff';
+      [[30,-10],[30,10],[44,0]].forEach(([px2,py2])=>{ ctx.beginPath(); ctx.arc(px2, py2, 4, 0, Math.PI*2); ctx.fill(); });
+    } else if (['FIRE','LAMP','WATER','RAIN'].includes(bossWeapon.word)){
+      ctx.rotate(0.35); ctx.font = '28px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(bossWeapon.emoji, 8, 6);
+    }
+    ctx.restore();
+  }
+
+  if (state.shieldEquipped && state.battleActive){
+    ctx.save();
+    ctx.translate(28, h - 34);
+    ctx.fillStyle = '#3498db';
+    ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#ffd700'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#ffd700'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  const carried = !state.castleScene && state.savedItems.find(it => it.type === 'bag' && it.inUse);
+  if (carried){
+    ctx.font = '30px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(carried.icon, carried.id === 'bag' ? -22 : 32, carried.id === 'bag' ? h - 24 : h);
+  }
+
+  ctx.restore();
+}
+
+function drawParticles(){
+  state.particles.forEach(p=>{
+    const a=p.life/p.maxLife; ctx.globalAlpha=a;
+    if (p.heart){ ctx.fillStyle = p.color; drawHeart(p.x - state.cameraX, p.y, p.size); }
+    else if(p.star){ ctx.fillStyle=p.color; drawStar(p.x-state.cameraX,p.y,p.size); }
+    else{ ctx.fillStyle=p.color; ctx.fillRect(p.x-state.cameraX,p.y,p.size,p.size); }
+  });
+  ctx.globalAlpha=1;
+}
+function drawHeart(cx, cy, s){
+  ctx.beginPath(); ctx.moveTo(cx, cy + s * 0.3);
+  ctx.bezierCurveTo(cx, cy, cx - s, cy, cx - s, cy + s * 0.4);
+  ctx.bezierCurveTo(cx - s, cy + s * 0.9, cx, cy + s * 1.2, cx, cy + s * 1.5);
+  ctx.bezierCurveTo(cx, cy + s * 1.2, cx + s, cy + s * 0.9, cx + s, cy + s * 0.4);
+  ctx.bezierCurveTo(cx + s, cy, cx, cy, cx, cy + s * 0.3); ctx.fill();
+}
+function drawStar(cx,cy,r){
+  ctx.beginPath();
+  for(let i=0;i<5;i++){
+    const a=(i*72-90)*Math.PI/180, ai=a+36*Math.PI/180;
+    if(i===0) ctx.moveTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);
+    else ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);
+    ctx.lineTo(cx+Math.cos(ai)*r*0.45,cy+Math.sin(ai)*r*0.45);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawFloaters(){
+  state.floaters.forEach(f=>{
+    const a=Math.min(1,f.life/20); ctx.globalAlpha=a;
+    const sz = f.size || 22;
+    ctx.font='bold ' + sz + 'px monospace'; ctx.textAlign='center';
+    ctx.fillStyle='#000'; ctx.fillText(f.text,f.x-state.cameraX+2,f.y+2);
+    ctx.fillStyle=f.color; ctx.fillText(f.text,f.x-state.cameraX,f.y);
+  });
+  ctx.globalAlpha=1; ctx.textAlign='left';
+}
+
+function openBonusPuzzle(){
+  state.modalOpen = true;
+  let p;
+  do { p = BONUS_PUZZLES[Math.floor(Math.random()*BONUS_PUZZLES.length)]; }
+  while (BONUS_PUZZLES.length > 1 && activePuzzle && p.prompt === activePuzzle.prompt);
+  activePuzzle = p;
+  document.getElementById('puzzle-title').textContent = '🪙 Bonus Puzzle — Win +2 Coins!';
+  document.getElementById('puzzle-desc').textContent = p.emoji + ' ' + p.prompt;
+  document.getElementById('puzzle-feedback').textContent = '';
+  const row = document.getElementById('puzzle-row'); row.innerHTML = '';
+  shuffle(p.options).forEach(opt=>{
+    const btn = document.createElement('button'); btn.className = 'puzzle-opt';
+    btn.innerHTML = '<div class="opt-emoji">' + (opt.emoji || '✨') + '</div><div class="opt-label">' + opt.label + '</div>';
+    btn.onclick = () => answerPuzzle(opt, btn); row.appendChild(btn);
+  });
+  document.getElementById('puzzle-modal').classList.add('show');
+  setTimeout(()=>speak(p.prompt), 200);
+}
+function answerPuzzle(opt, btn){
+  const fb = document.getElementById('puzzle-feedback');
+  if (opt.correct){
+    sfxCorrect(); fb.style.color = '#1e8449'; fb.textContent = '🎉 Correct! +2 gold coins!';
+    speak('Correct! Plus 2 gold coins!');
+    awardCoins(2);
+    setTimeout(()=>{ document.getElementById('puzzle-modal').classList.remove('show'); state.modalOpen = false; updateHintButtonState(); }, 1200);
+  } else {
+    sfxWrong(); btn.classList.add('wrong'); fb.style.color = '#c0392b'; fb.textContent = '❌ Not quite! Try again.';
+    setTimeout(()=>{ btn.classList.remove('wrong'); fb.textContent=''; }, 900);
+  }
+}
+
+function loadLevel(idx){
+  state.level=idx;
+  state.usedThemeWords = [];
+  level = buildLevel(idx);
+  state.gateHour = 0; state.gateSpelled = false;
+  solved=false; summonAnim=0; chosenOption=null; recipeStep=0; craftingStarted=false; state.advancing=false;
+  state.battleActive = false; state.battleEnded = false; state.bossDefeated = false;
+  state.criticalShown = false; state.helpCalled = false;
+  state.screenShake = 0; state.damageFlash = 0;
+  state.dragonVanishT = 0; state.gateActive = false; state.castleScene = false;
+  state.castleT = 0; state.familyRevealed = false; state.reunionShown = false;
+  document.querySelectorAll('#hud,#touch-ctrls,#saved-items-bag').forEach(el=>el.style.visibility='');
+  state.ridingBird = false; state.shieldEquipped = false; spelledWeapon = null;
+  state.savedItems = state.savedItems.filter(it => it.type !== 'weapon');
+  state.savedItems.forEach(it => { if (it.type === 'bird' || HAND_TYPES.includes(it.type)) it.inUse = false; });
+  hero.x=80; hero.y=GROUND_Y-hero.h; hero.vx=0; hero.vy=0; hero.onGround=true; hero.invincible=0; hero.attackAnim=0;
+  state.cameraX=0; state.particles=[]; state.floaters=[];
+  enemies = []; activeEnemy = null; enemySpawnTimer = 0;
+  enemiesSpawnedThisWave = 0; enemiesSpawnedThisLevel = 0; enemyWaveNumber = 1; enemyDefeatedEffect = null;
+  ghosts = []; activeGhost = null; ghostSpawnTimer = 20;
+  ghostsSpawnedThisLevel = 0; ghostsDefeatedThisLevel = 0; ghostDefeatedEffect = null;
+  fireballs.length = 0; bossProjectiles.length = 0;
+  fireballTimer = 50; bossTriggered = false; dragonBreathT = 0;
+  dragonHP = 100; DRAGON_X = DRAGON_BASE_X; dragonLungeOffset = 0; lungePhase = 0; lungeT = 0; lungeCooldown = 0; contactCooldown = 0;
+  bossWeapon = null; bossRecipeStep = 0; bossAttackCooldown = 0;
+  adib.active = false; adib.arrived = false; adib.beamT = 0; adib.colorIdx = 0;
+  summonIdx = 0; summonGuess = []; summonTiles = []; summonBusy = false;
+
+  levelReward = null; rewardObj = null;
+  if (LEVEL_POOLS[idx] && LEVEL_POOLS[idx].rewardPool && LEVEL_POOLS[idx].rewardPool.length > 0){
+    const pool = LEVEL_POOLS[idx].rewardPool;
+    levelReward = pool[Math.floor(Math.random() * pool.length)];
+    rewardObj = { item: levelReward, x: level.obstacleX + 500, collected: false };
+  }
+
+  document.getElementById('reunion-overlay').classList.remove('show');
+  document.getElementById('battle-banner').classList.remove('show');
+  updateBagUI();
+  updateHUD();
+  spawnFloater(hero.x+40,hero.y-30,level.name,'#fff');
+  setTimeout(()=>speak(level.intro),400);
+  if (level.isBossLevel){ showToast('Dodge the fireballs! Reach the Giant Dragon!', 2000); setTimeout(()=>hideToast(), 2000); }
+}
+function updateHUD(){
+  document.getElementById('lvl-num').textContent=state.level+1;
+  document.getElementById('stars').textContent=state.stars;
+  document.getElementById('coins').textContent=state.coins;
+  updateHealthUI();
+}
+
+function nextLevel(){
+  sfxWin(); spawnStars(hero.x+hero.w/2,hero.y,40);
+  setTimeout(()=>{
+    if(state.level+1>=8){
+      document.getElementById('win-stats').textContent='You collected '+state.stars+' crafting stars and '+state.coins+' gold coins across 8 levels!';
+      document.getElementById('win-screen').classList.remove('hidden');
+      document.getElementById('win-title').textContent = '🏆 You Saved the Kingdom!';
+      document.getElementById('btn-again').textContent = '🔁 PLAY AGAIN';
+      state.running=false; sfxWin();
+      speak('Congratulations! You saved the kingdom!');
+    } else {
+      loadLevel(state.level+1); state.running=true;
+    }
+  }, 400);
+}
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A') state.keys.left=true;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D') state.keys.right=true;
+  if((e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.key===' '||e.key==='j'||e.key==='J')&&!e.repeat){ state.keys.jump=true; if(state.running && !state.modalOpen) tryJump(); }
+});
+window.addEventListener('keyup', e=>{
+  if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A') state.keys.left=false;
+  if(e.key==='ArrowRight'||e.key==='d'||e.key==='D') state.keys.right=false;
+  if(e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.key===' '||e.key==='j'||e.key==='J') state.keys.jump=false;
+});
+const bindTouch=(id,on,off)=>{ const el=document.getElementById(id); el.addEventListener('touchstart',e=>{e.preventDefault();on();},{passive:false}); el.addEventListener('touchend',e=>{e.preventDefault();off();},{passive:false}); el.addEventListener('mousedown',on); el.addEventListener('mouseup',off); el.addEventListener('mouseleave',off); };
+bindTouch('btn-left',()=>state.keys.left=true,()=>state.keys.left=false);
+bindTouch('btn-right',()=>state.keys.right=true,()=>state.keys.right=false);
+bindTouch('btn-jump',()=>{state.keys.jump=true;if(state.running && !state.modalOpen)tryJump();},()=>state.keys.jump=false);
+
+function tryFullscreen(){ const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(()=>{}); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); }
+
+document.getElementById('btn-start').onclick=()=>{
+  tryFullscreen(); initAudio();
+  document.getElementById('start-screen').classList.add('hidden');
+  state.health=100; state.stars=0; state.coins=20;
+  state.savedItems = []; state.prevToolSets = []; state.usedHours = []; state.usedThemeWords = [];
+  loadLevel(0); state.running=true;
+  setTimeout(resizeCanvas, 200);
+  sfxClick();
+};
+document.getElementById('btn-again').onclick=()=>{
+  document.getElementById('win-screen').classList.add('hidden');
+  state.health=100; state.stars=0; state.coins=20;
+  state.savedItems = []; state.prevToolSets = []; state.usedHours = []; state.usedThemeWords = [];
+  loadLevel(0); state.running=true;
+  document.getElementById('win-title').textContent = '🏆 You Saved the Kingdom!';
+  document.getElementById('btn-again').textContent = '🔁 PLAY AGAIN';
+  sfxClick();
+};
+
+document.getElementById('btn-hear').onclick=()=>{ if (state.coins > 0){ spendCoin(); sfxClick(); if(activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord); } else { sfxClick(); openBonusPuzzle(); } };
+document.getElementById('btn-clear').onclick=()=>{ sfxClick(); clearSpell(); };
+document.getElementById('btn-puzzle-close').onclick=()=>{ sfxClick(); document.getElementById('puzzle-modal').classList.remove('show'); state.modalOpen = false; };
+
+cv.addEventListener('pointerdown', e=>{ e.preventDefault(); handleWorldTap(e.clientX, e.clientY); });
+
+loadLevel(0);
+updateHealthUI();
+updateHintButtonState();
+lastTime = performance.now();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
