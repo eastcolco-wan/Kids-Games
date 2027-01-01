@@ -243,10 +243,10 @@
   <div id="critical-modal">
     <div class="critical-card">
       <div class="critical-title">⚠️ CRITICAL — VERY LOW LIFE!</div>
-      <div class="critical-desc">Your health is below 30%! What will you do?</div>
+      <div class="critical-desc">Your health is below 30%! Call for help!</div>
       <div class="critical-options">
-        <button class="critical-opt" id="btn-continue-fight"><span class="opt-emoji">⚔️</span><span class="opt-label">Continue Fighting</span></button>
-        <button class="critical-opt ask" id="btn-ask-help"><span class="opt-emoji">🦸</span><span class="opt-label">Ask for Help</span></button>
+        <button class="critical-opt hidden" id="btn-continue-fight"><span class="opt-emoji">⚔️</span><span class="opt-label">Continue Fighting</span></button>
+        <button class="critical-opt ask" id="btn-ask-help"><span class="opt-emoji">🦸</span><span class="opt-label">Call Abang Adib</span></button>
       </div>
     </div>
   </div>
@@ -266,7 +266,7 @@
   </div>
 
   <div class="screen" id="start-screen">
-    <h1>🍄 SpellCraft Adventure</h1>
+    <h1><svg viewBox="0 0 64 64" style="width:1.5em;height:1.5em;vertical-align:-0.4em" aria-label="sword"><g transform="rotate(45 32 32)"><path d="M32 1l7 10v31H25V11z" fill="#eaf6ff" stroke="#5d6d7e" stroke-width="2"/><path d="M32 8v32" stroke="#95a5a6" stroke-width="2"/><rect x="15" y="41" width="34" height="7" rx="3" fill="#ffd700" stroke="#8a6d00" stroke-width="2"/><rect x="28" y="48" width="8" height="11" fill="#8b4513"/><circle cx="32" cy="60" r="4" fill="#e74c3c"/></g></svg> SpellCraft Adventure</h1>
     <p>Spell words by theme across 8 fun levels! Build tools, collect rewards, defeat enemies, and fight the Giant Dragon!</p>
     <input id="hero-name" type="text" maxlength="8" placeholder="Hero name" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Hero name, up to 8 characters">
     <div id="name-prompt">Enter The Hero name</div>
@@ -276,6 +276,7 @@
   <div class="screen hidden" id="win-screen">
     <h1 id="win-title">🏆 You Saved the Kingdom!</h1>
     <p id="win-stats"></p>
+    <button class="big-btn hidden" id="btn-retry" style="margin-bottom:16px;background:#c0392b;box-shadow:0 6px 0 #7b241c">⚔️ RE-ATTEMPT LEVEL 8</button>
     <button class="big-btn" id="btn-again">🔁 PLAY AGAIN</button>
   </div>
 </div>
@@ -508,8 +509,8 @@ const LEVEL_POOLS = [
       {word:"FLASHLIGHT",emoji:"🔦",hint:"Battery powered beam.",materials:[{word:"METAL",emoji:"🔩",hint:"Case!"},{word:"BATTERY",emoji:"🔋",hint:"Powers it!"},{word:"BULB",emoji:"💡",hint:"Lights up!"}]}
     ],
     rewardPool: [
-      {id:"fire",name:"Fire",icon:"🔥",type:"boss_fire",desc:"Attack: -0.5% dmg, swaps with weapon"},
-      {id:"lamp",name:"Lamp",icon:"🪔",type:"boss_fire",desc:"Attack: -0.5% dmg, swaps with weapon"}
+      {id:"fire",name:"Fire",icon:"🔥",type:"boss_fire",desc:"Attack, swaps with weapon"},
+      {id:"flame",name:"Flame",icon:"svg:flame",type:"boss_fire",desc:"Green fire attack, swaps with weapon"}
     ]
   },
   { // L5 locked door
@@ -522,7 +523,7 @@ const LEVEL_POOLS = [
       {word:"HAMMER",emoji:"🔨",hint:"Smash the lock!",materials:[{word:"STEEL",emoji:"🔩",hint:"Hard metal!"},{word:"WOOD",emoji:"🪵",hint:"Handle!"},{word:"IRON",emoji:"⛓️",hint:"Forged strong!"}]}
     ],
     rewardPool: [
-      {id:"shield",name:"Shield",icon:"🛡️",type:"boss_shield",desc:"1% damage taken, swaps with weapon"}
+      {id:"shield",name:"Shield",icon:"🛡️",type:"boss_shield",desc:"Blocks ALL damage. Cannot attack."}
     ]
   },
   { // L6 rainbow
@@ -548,8 +549,8 @@ const LEVEL_POOLS = [
       {word:"BLANKET",emoji:"🛏️",hint:"Smother the fire.",materials:[{word:"FABRIC",emoji:"🧵",hint:"Soft cloth!"},{word:"WATER",emoji:"💧",hint:"Damp it!"},{word:"FOLD",emoji:"📦",hint:"Layered!"}]}
     ],
     rewardPool: [
-      {id:"water",name:"Water",icon:"💧",type:"boss_water",desc:"Attack: -0.5% dmg, swaps with weapon"},
-      {id:"rain",name:"Rain",icon:"🌧️",type:"boss_water",desc:"Attack: -0.5% dmg, swaps with weapon"}
+      {id:"water",name:"Water",icon:"💧",type:"boss_water",desc:"Attack, swaps with weapon"},
+      {id:"rain",name:"Rain",icon:"🌧️",type:"boss_water",desc:"Attack, swaps with weapon"}
     ]
   },
   { // L8 Boss
@@ -627,9 +628,12 @@ Object.assign(DRAWN_ICONS, {
   arrow: L('M10 54L46 18','#8b4513',4)+P('M58 6L40 14l10 10z','#95a5a6')+P('M10 54l-6-12 12 4zM10 54l12 6-4-12z','#e74c3c'),
   eraser: P('M6 40l26-28 24 16-26 28H18z','#ff8fab')+P('M6 40l12 16h12l10-11-22-19z','#3498db'),
   papaya: P('M32 4q14 8 20 28 6 28-20 28T12 32Q18 12 32 4z','#f39c12','#27ae60',4)+P('M32 20q12 14 0 30-12-16 0-30z','#ff7043','none')+C(30,32,3,'#2c3e50','none')+C(35,38,3,'#2c3e50','none')+C(30,42,3,'#2c3e50','none'),
+  flame: P('M32 2q6 14 16 22 10 10 6 22-5 16-22 16T10 46q-3-12 7-22 1 8 7 10-4-18 8-32z','#22c55e','#0b6b2c',3)+P('M32 28q12 10 11 20-2 11-11 11t-11-11q0-8 11-20z','#a3ff6b','none')+C(32,50,5,'#f4ffd9','none'),
+  pipe: P('M4 20h34q18 0 18 18v18H40V40q0-4-6-4H4z','#3d9bd4','#14506f',3)+R(2,16,9,24,'#95a5a6')+R(36,50,24,9,'#95a5a6')+L('M14 24h24','#bfe6fa',3)+P('M48 61q-5 3 0 3t0-3z','#3498db','none'),
+  rubber: L('M10 46L30 14q6-6 12 0l14 24q3 10-8 12L20 54q-12 0-10-8z','#c0392b',9)+L('M10 46L30 14q6-6 12 0l14 24q3 10-8 12L20 54q-12 0-10-8z','#ff8a75',3)+L('M2 30l10 4M60 14l-9 7','#2c3e50',3),
   tape: C(28,32,24,'#f4d03f')+C(28,32,11,'#fff')+P('M28 56h34V46H42z','#f9e79f')
 });
-const DRAWN_WORDS = ['TORCH','FAN','SPRING','BEND','TWIST','MATTRESS','BLANKET','WAX','CAGE','SAIL','CUTTER','CROWBAR','DRILL','METAL','NAIL','SCREW','STEEL','SCOOP','CIRCLE','PINK','GOLD','STICK','HANDLE','ROPE','ENGINE','HINGE','MOTOR','TEETH','VALVE','SHAPE','FABRIC','STRINGS','WICK','BRISTLE','FILE','BIT','PLIERS','TIP','SPRAY','GLUE','PEARL','ARROW','ERASER','PAPAYA','TAPE'];
+const DRAWN_WORDS = ['PIPE','RUBBER','TORCH','FAN','SPRING','BEND','TWIST','MATTRESS','BLANKET','WAX','CAGE','SAIL','CUTTER','CROWBAR','DRILL','METAL','NAIL','SCREW','STEEL','SCOOP','CIRCLE','PINK','GOLD','STICK','HANDLE','ROPE','ENGINE','HINGE','MOTOR','TEETH','VALVE','SHAPE','FABRIC','STRINGS','WICK','BRISTLE','FILE','BIT','PLIERS','TIP','SPRAY','GLUE','PEARL','ARROW','ERASER','PAPAYA','TAPE'];
 const NEW_EMOJI = {JUMP:'🦘',LIQUID:'🧪',TIRED:'😫',HAPPY:'😄',SMILE:'🙂',LIGHT:'🔆',PENCIL:'✏️'};
 function setIcon(o){
   if (DRAWN_WORDS.includes(o.word)) o.emoji = 'svg:' + o.word.toLowerCase();
@@ -639,6 +643,7 @@ function setIcon(o){
 THEMES.forEach(t=>t.words.forEach(setIcon));
 LEVEL_POOLS.forEach(l=>(l.tools || l.weaponPool || []).forEach(o=>{ setIcon(o); o.materials.forEach(setIcon); }));
 function iconSVG(e){ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">' + DRAWN_ICONS[e.slice(4)] + '</svg>'; }
+function plainIcon(e){ return e.startsWith('svg:') ? '🟢' : e; }
 function iconHTML(e){ return e.startsWith('svg:') ? iconSVG(e).replace('width="64" height="64"','width="1.2em" height="1.2em"') : e; }
 const iconImages = {};
 Object.keys(DRAWN_ICONS).forEach(k=>{ const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSVG('svg:'+k)); iconImages['svg:'+k] = im; });
@@ -789,7 +794,9 @@ function triggerGameOver(){
     document.getElementById('win-screen').classList.remove('hidden');
     document.getElementById('win-title').textContent = '💔 Game Over';
     document.getElementById('win-stats').textContent = 'You reached level ' + (state.level + 1) + ' with ' + state.stars + ' stars and ' + state.coins + ' coins.';
-    document.getElementById('btn-again').textContent = '🔁 TRY AGAIN';
+    document.getElementById('btn-again').textContent = state.level === 7 ? '🔁 RESTART GAME' : '🔁 TRY AGAIN';
+    document.getElementById('btn-retry').classList.toggle('hidden', state.level !== 7);
+    updateRetryButton();
   }, 1400);
 }
 
@@ -920,10 +927,13 @@ function showCriticalModal(){
   if (state.criticalShown) return;
   state.criticalShown = true; state.modalOpen = true;
   document.getElementById('battle-banner').classList.remove('show');
+  const help = document.getElementById('btn-ask-help');
+  help.disabled = true; help.style.opacity = 0.4;   // ignore taps meant for the ghosts
+  setTimeout(()=>{ help.disabled = false; help.style.opacity = 1; }, 900);
   document.getElementById('critical-modal').classList.add('show');
-  sfxCrit(); speak('Critical! Very low life! Do you want to continue fighting, or ask for help?');
+  sfxCrit(); speak('Critical! Very low life! Call Abang Adib for help!');
 }
-function hideCriticalModal(){ document.getElementById('critical-modal').classList.remove('show'); state.modalOpen = false; }
+function hideCriticalModal(){ document.getElementById('critical-modal').classList.remove('show'); state.modalOpen = document.getElementById('spell-modal').classList.contains('show'); }
 document.getElementById('btn-continue-fight').onclick = ()=>{
   sfxClick(); hideCriticalModal();
   document.getElementById('battle-banner').classList.remove('show');
@@ -1007,10 +1017,10 @@ function checkSummonSpell(){
     }, 950);
   } else {
     fb.style.color = '#e74c3c';
-    fb.textContent = '❌ Oops! -5% ❤️';
-    sfxWrong(); loseHealth(5);
+    fb.textContent = '❌ Oops! Try again';
+    sfxWrong();
     document.querySelectorAll('#summon-slots .slot').forEach(s => s.classList.add('wrong'));
-    setTimeout(() => { summonClear(); summonBusy = false; }, 850);
+    setTimeout(()=>{ summonBusy=false; renderSummonUI(); keepWrong('summon-slots', summonGuess, 'summon-feedback'); },900);
   }
 }
 document.getElementById('btn-summon-hear').onclick = ()=>{ sfxClick(); if (activeWord) speak(activeWord.split('').join(' ') + '. ' + activeWord); };
@@ -1100,8 +1110,14 @@ function checkSpell(){
     fb.textContent='❌ Oops! -' + HEALTH_PER_MISTAKE + '% ❤️';
     sfxWrong(); loseHealth(HEALTH_PER_MISTAKE);
     document.querySelectorAll('.slot').forEach(s=>s.classList.add('wrong'));
-    setTimeout(()=>{ clearSpell(); spellBusy=false; },900);
+    setTimeout(()=>{ spellBusy=false; renderSpellUI(); keepWrong('slots', guess, 'feedback'); },900);
   }
+}
+// a wrong word stays in the boxes (in red) until the player taps a letter or Clear
+function keepWrong(slotsId, letters, feedbackId){
+  if (letters.includes(null)) return;   // a new word has already started
+  document.querySelectorAll('#' + slotsId + ' .slot').forEach(s=>s.classList.add('wrong'));
+  document.getElementById(feedbackId).textContent = '❌ Oops! Tap a letter to change it, or Clear';
 }
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
@@ -1119,6 +1135,7 @@ function onSpellSuccess(){
     return;
   }
   if (spellContext && spellContext.type === 'boss_final'){ startFinalBattle(); return; }
+  if (spellContext && spellContext.type === 'boss_super'){ collectSuperWeapon(spellContext.payload.drop); return; }
   if (spellContext && spellContext.type === 'ghost'){ defeatActiveGhost(spellContext.payload.enemyWord); return; }
   if (spellContext && spellContext.type === 'enemy'){ defeatActiveEnemy(spellContext.payload.enemyWord); return; }
   if (spellContext && spellContext.type === 'material'){
@@ -1272,7 +1289,7 @@ function checkGateHourSpell(){
     fb.textContent='❌ Oops! -' + HEALTH_PER_MISTAKE + '% ❤️';
     sfxWrong(); loseHealth(HEALTH_PER_MISTAKE);
     document.querySelectorAll('#gate-slots .slot').forEach(s=>s.classList.add('wrong'));
-    setTimeout(()=>{ clearGateSpell(); spellBusy=false; },900);
+    setTimeout(()=>{ spellBusy=false; renderGateSpellUI(); keepWrong('gate-slots', guess, 'gate-feedback'); },900);
   }
 }
 function openGateHourModal(){
@@ -1306,13 +1323,27 @@ document.getElementById('btn-gate-clear').onclick=()=>{ sfxClick(); clearGateSpe
 let bossGhosts = [];
 let superDrops = [];
 const BOSS_GHOST_SIZE = 66;   // normal ghosts are 44, the dragon is about 330
-const GHOST_TAP_DAMAGE = 10;  // % of a monster ghost's life per tap
+const GHOST_TAP_DAMAGE = 10;  // % of a monster ghost's life per tap: 10 taps to defeat
+const SUPER_USES = 5;          // attacks before a superior weapon runs out
 const SUPER_WEAPONS = [
-  { id:'thunder', name:'THUNDER BLADE', icon:'⚡', color:'#fff36b' },
-  { id:'frost',   name:'FROST STAFF',   icon:'❄️', color:'#8fe9ff' },
-  { id:'meteor',  name:'METEOR HAMMER', icon:'☄️', color:'#ff9a3c' }
+  { id:'thunder', name:'THUNDER BLADE', icon:'⚡', color:'#fff36b', word:'THUNDER', hint:'The loud BOOM you hear in a storm!', slot:330 },
+  { id:'frost',   name:'FROST STAFF',   icon:'❄️', color:'#8fe9ff', word:'FROST',   hint:'Icy white powder on a very cold morning!', slot:560 },
+  { id:'meteor',  name:'METEOR HAMMER', icon:'☄️', color:'#ff9a3c', word:'METEOR',  hint:'A fiery rock zooming down from space!', slot:790 }
 ];
 const SUPER_WORDS = SUPER_WEAPONS.map(s => s.id.toUpperCase());
+// food a ghost may drop: same items (and same Saved Items card) as on earlier levels
+const GHOST_FOOD = [
+  { id:'medicine', name:'Medicine', icon:'💊', color:'#ff9ecb', slot:440, food:{ type:'heal25', desc:'+25% health' } },
+  { id:'orange',   name:'Orange',   icon:'🍊', color:'#ffb347', slot:680, food:{ type:'heal30', desc:'+30% health' } }
+];
+const pickOne = list => list[Math.floor(Math.random()*list.length)];
+// first wave: a random mix, always at least one superior weapon and one food
+function waveRewards(){
+  const r = SUPER_WEAPONS.map(w => Math.random() < 0.5 ? w : pickOne(GHOST_FOOD));
+  const i = Math.floor(Math.random()*3), j = (i + 1 + Math.floor(Math.random()*2)) % 3;
+  r[i] = SUPER_WEAPONS[i]; r[j] = pickOne(GHOST_FOOD);
+  return r;
+}
 function newGhostSpeed(){ return Math.random() < 0.5 ? 1.2 + Math.random()*1.3 : 3.8 + Math.random()*2.7; }  // slow or fast
 // the part of the screen a ghost may fly in: under the top bar, above the ground
 function ghostArea(){
@@ -1324,18 +1355,23 @@ function steerGhost(g){
   g.change = 30 + Math.random()*80;
 }
 function spawnBossGhosts(){
-  const area = ghostArea();
+  const area = ghostArea(), rewards = waveRewards();
   bossGhosts = ['#ff6a00','#ff3d1f','#ff9100'].map((color,i)=>({
     color, sx: area.right * [0.95, 0.7, 0.45][i], y: area.top + (area.bottom - area.top) * [0.15, 0.45, 0.05][i],
-    hp:100, dying:0, cool:90, reward: SUPER_WEAPONS[i]
+    hp:100, dying:0, cool:90, reward: rewards[i]
   }));
   bossGhosts.forEach(steerGhost);
   superDrops = [];
+  tension = { beat:0, fury:0, combo:0, comboT:0, msg:'', color:'', msgT:0 };
+  storm = { wait:150, flash:0, bolt:0 };
+  showBigMessage('🐉 THE GIANT DRAGON AWAKENS!', '#ff7a18'); tension.msgT = 220; state.screenShake = 24;
   sfxGhost();
 }
 function updateBossGhosts(dt){
   if (state.modalOpen || bossActiveModalOpen()) return;
   const s = BOSS_GHOST_SIZE, area = ghostArea();
+  const br = document.getElementById('saved-items-bag').getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  const bag = br.width ? { right:(br.right - cr.left + 22 - viewOffsetX)/viewScale, bottom:(br.bottom - cr.top + 22 - viewOffsetY)/viewScale } : null;
   for (let i = bossGhosts.length - 1; i >= 0; i--){
     const g = bossGhosts[i];
     if (g.dying > 0){   // fading away
@@ -1343,70 +1379,141 @@ function updateBossGhosts(dt){
       if (g.dying <= 0){ bossGhosts.splice(i, 1); dropSuperWeapon(g); }
       continue;
     }
+    if (g.fadeIn > 0){ g.fadeIn -= dt; g.cool = Math.max(g.cool, 30); }
     g.change -= dt;
     if (g.change <= 0) steerGhost(g);
-    g.sx += g.vx * dt; g.y += g.vy * dt;
+    const rush = g.angry ? 1.35 : 1;
+    g.sx += g.vx * rush * dt; g.y += g.vy * rush * dt;
     if (g.sx <= area.left){ g.sx = area.left; g.vx = Math.abs(g.vx); }
     if (g.sx >= area.right){ g.sx = area.right; g.vx = -Math.abs(g.vx); }
     if (g.y <= area.top){ g.y = area.top; g.vy = Math.abs(g.vy); }
     if (g.y >= area.bottom){ g.y = area.bottom; g.vy = -Math.abs(g.vy); }
+    if (bag){   // bounce off the Saved Items button, so a tap on a ghost never opens the bag
+      const overX = bag.right - g.sx, overY = bag.bottom - (g.y - 56);
+      if (overX > 0 && overY > 0){
+        if (overX < overY){ g.sx = bag.right; g.vx = Math.abs(g.vx); }
+        else { g.y = bag.bottom + 56; g.vy = Math.abs(g.vy); }
+      }
+    }
     if (g.cool > 0) g.cool -= dt;
     const x = state.cameraX + g.sx;
     const touch = hero.x + hero.w > x + 10 && hero.x < x + s - 10 && hero.y + hero.h > g.y - s/2 + 8 && hero.y < g.y + s/2 - 8;
     if (touch && g.cool <= 0){
       g.cool = 75;   // one bite per pass
-      const dmg = state.shieldEquipped ? 1 : 2;
-      sfxGhost();
-      spawnFloater(hero.x + hero.w/2, hero.y - 70, 'ghost eat you!', '#ffb347', 24);
-      loseHealth(dmg);
+      if (state.shieldEquipped) shieldBlock();
+      else {
+        sfxGhost();
+        spawnFloater(hero.x + hero.w/2, hero.y - 70, 'ghost eat you!', '#ffb347', 24);
+        loseHealth(2);
+      }
     }
   }
   updateSuperDrops(dt);
+  updateTension(dt);
 }
 function ghostAt(worldX, worldY){
   const r = BOSS_GHOST_SIZE/2;
-  return bossGhosts.find(g => g.dying <= 0 && Math.hypot(worldX - (state.cameraX + g.sx + r), worldY - g.y) <= r + 16);
+  return bossGhosts.find(g => g.dying <= 0 && !(g.fadeIn > 0) && Math.hypot(worldX - (state.cameraX + g.sx + r), worldY - g.y) <= r + 16);
 }
 function damageGhost(g, amount){
-  if (!bossGhosts.includes(g) || g.dying > 0) return;
+  if (!bossGhosts.includes(g) || g.dying > 0 || g.fadeIn > 0) return;
   g.hp = Math.max(0, g.hp - amount);
   const x = state.cameraX + g.sx + BOSS_GHOST_SIZE/2;
   sfxHitDragon();
   spawnFloater(x, g.y - 40, '-' + amount + '%', '#ffe45c', 20);
+  noteCombo(x, g.y);
+  if (g.hp > 0 && g.hp <= 50 && !g.angry){ g.angry = true; showBigMessage('👿 The ghost is ANGRY! It flies faster!', '#ff5a5a'); sfxAlarm(); }
   if (g.hp <= 0){ g.dying = 45; sfxGhost(); spawnStars(x, g.y, 20); spawnFloater(x, g.y - 62, 'Ghost defeated!', '#ffd700', 20); }
 }
 function dropSuperWeapon(g){
-  // keep the prize on screen and short of the dragon so the player can reach it
-  const lo = state.cameraX + 160/viewScale, hi = Math.max(lo, Math.min(state.cameraX + W - 100/viewScale, DRAGON_BASE_X - 190));
-  const x = Math.max(lo, Math.min(hi, state.cameraX + g.sx + BOSS_GHOST_SIZE/2));
-  superDrops.push({ x, y: g.y, vy: 0, item: g.reward });
+  if (!g.reward) return;   // an extra ghost carries nothing
+  // every weapon lands on its own spot, so the player has to walk to each one
+  let x = DRAGON_BASE_X - g.reward.slot;
+  if (Math.abs(hero.x + hero.w/2 - x) < 150) x += (hero.x + hero.w/2 > x) ? -110 : 110;
+  x = Math.max(60, Math.min(DRAGON_BASE_X - 220, x));
+  superDrops.push({ x, y: g.y, vx: 0, vy: 0, item: g.reward, armed: true });
+  showBigMessage(g.reward.icon + ' ' + g.reward.name + ' DROPPED! Run to it!', g.reward.color);
+}
+function collectFood(d){
+  superDrops.splice(superDrops.indexOf(d), 1);
+  const f = d.item;
+  let item = state.savedItems.find(it => it.id === f.id);
+  if (!item){
+    item = { id:f.id, name:f.name, icon:f.icon, type:f.food.type, desc:f.food.desc, inUse:false };
+    addSavedItem(item);
+  }
+  item.inUse = false; item.eatenLevel = null;   // a fresh one: the same card lights up again
+  spawnStars(d.x, d.y, 20); sfxPickup();
+  showBigMessage(f.icon + ' ' + f.name + ' is in Saved Items!', f.color);
+  speak('You got ' + f.name + '!');
+}
+function challengeSuperWeapon(d){
+  if (d.item.food){ collectFood(d); return; }
+  d.armed = false;
+  state.keys.left = state.keys.right = state.keys.jump = false;
+  openSpellModal(d.item.word, d.item.icon, d.item.hint, 'SPELL TO CLAIM THE ' + d.item.name, 'final', 'boss_super', { drop: d });
 }
 function collectSuperWeapon(d){
   superDrops.splice(superDrops.indexOf(d), 1);
   const w = d.item;
-  const item = { id:w.id, name:w.name, icon:w.icon, type:'boss_super', desc:'Superior weapon: 1% dragon damage', inUse:false };
-  addSavedItem(item);
-  holdItem(state.savedItems.find(it => it.id === w.id));
+  let item = state.savedItems.find(it => it.id === w.id);
+  if (!item){
+    item = { id:w.id, name:w.name, icon:w.icon, type:'boss_super', desc:'Superior weapon: double dragon damage', inUse:false };
+    addSavedItem(item);
+  }
+  item.uses = SUPER_USES; item.empty = false;   // a recovered weapon gets its colour back
   spawnStars(d.x, d.y, 24); sfxPickup();
-  showToast(w.icon + ' ' + w.name + ' collected! It is in your hand.', 2000);
-  speak('You got the ' + w.name + '!');
+  showBigMessage(w.icon + ' ' + w.name + ' is in Saved Items!', w.color);
+  setTimeout(()=>speak('You got the ' + w.name + '! Open saved items to use it.'), 700);
+}
+function useSuperCharge(){
+  const item = state.savedItems.find(it => it.type === 'boss_super' && it.inUse);
+  if (!item) return;
+  item.uses--;
+  if (item.uses > 0){
+    spawnFloater(hero.x + hero.w/2, hero.y - 70, item.uses === 1 ? 'LAST SHOT!' : item.uses + ' left', '#7cf7ff', item.uses === 1 ? 24 : 18);
+    return;
+  }
+  item.empty = true;
+  holdItem(state.savedItems.find(it => it.type === 'weapon'));   // back to the spelled weapon
+  reviveGhosts(SUPER_WEAPONS.find(w => w.id === item.id));
+}
+// the ghosts return: one carries the used-up weapon, sometimes a second one joins in
+function reviveGhosts(reward){
+  const area = ghostArea();
+  const make = (rw, color) => {
+    const g = { color, reward: rw, hp:100, dying:0, cool:90, fadeIn:90,
+      sx: area.right * (0.25 + Math.random()*0.7), y: area.top + (area.bottom - area.top) * Math.random() * 0.45 };
+    steerGhost(g); bossGhosts.push(g);
+  };
+  make(reward, '#ff3d1f');
+  if (bossGhosts.length < 3 && Math.random() < 0.5) {
+    const fresh = SUPER_WEAPONS.filter(w => w !== reward && !state.savedItems.some(it => it.id === w.id)
+      && !bossGhosts.some(g => g.reward === w) && !superDrops.some(d => d.item === w));
+    make(pickOne(GHOST_FOOD.concat(fresh)), '#ff9100');
+  }
+  showBigMessage('👻 ' + reward.name + ' is used up... THE GHOSTS ARE BACK!', '#ff5a5a');
+  state.screenShake = 18;
+  [110,92,73].forEach((f,i)=>setTimeout(()=>beep(f,0.3,'sawtooth',0.12), i*230));
 }
 function updateSuperDrops(dt){
   for (let i = superDrops.length - 1; i >= 0; i--){
     const d = superDrops[i];
     d.vy += 0.3 * dt; d.y = Math.min(GROUND_Y - 24, d.y + d.vy * dt);
+    const landed = d.y >= GROUND_Y - 24;
     const nearX = Math.abs(hero.x + hero.w/2 - d.x) < 40;
     const nearY = hero.y < d.y + 24 && hero.y + hero.h > d.y - 24;
-    if (nearX && nearY) collectSuperWeapon(d);
+    if (!nearX) d.armed = true;
+    if (landed && d.armed && nearX && nearY){ challengeSuperWeapon(d); return; }
   }
 }
 function superDropAt(worldX, worldY){ return superDrops.find(d => Math.hypot(worldX - d.x, worldY - d.y) <= 40); }
 function drawBossGhosts(){
   const r = BOSS_GHOST_SIZE/2;
   bossGhosts.forEach(g=>{
-    const alpha = g.dying > 0 ? Math.max(0, g.dying / 45) : 1;
+    const alpha = g.dying > 0 ? Math.max(0, g.dying / 45) : g.fadeIn > 0 ? Math.max(0.05, 1 - g.fadeIn / 90) : 1;
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(g.sx + r, g.y);
-    ctx.shadowColor = '#ffe45c'; ctx.shadowBlur = 22;
+    ctx.shadowColor = g.angry ? '#ff0033' : '#ffe45c'; ctx.shadowBlur = g.angry ? 30 + Math.sin(state.time*0.5)*14 : 22;
     ctx.fillStyle = g.color; ctx.strokeStyle = '#fff36b'; ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, -4, r, Math.PI, 0);
@@ -1422,6 +1529,7 @@ function drawBossGhosts(){
     ctx.beginPath(); ctx.ellipse(look, 11, 15, 9, 0, 0, Math.PI*2); ctx.fill();   // mouth
     ctx.fillStyle = '#fff';
     for (let i=-2;i<=1;i++){ ctx.beginPath(); ctx.moveTo(look+i*7, 3.5); ctx.lineTo(look+i*7+7, 3.5); ctx.lineTo(look+i*7+3.5, 10); ctx.closePath(); ctx.fill(); }
+    if (g.angry){ ctx.strokeStyle = '#300'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(look-22,-24); ctx.lineTo(look-4,-17); ctx.moveTo(look+22,-24); ctx.lineTo(look+4,-17); ctx.stroke(); }
     // life bar
     const by = -r*1.35 - 12;
     ctx.fillStyle = '#000'; ctx.fillRect(-r - 2, by - 2, BOSS_GHOST_SIZE + 4, 11);
@@ -1431,6 +1539,12 @@ function drawBossGhosts(){
     ctx.restore();
   });
   superDrops.forEach(d=>{
+    if (d.x - state.cameraX < 0 || d.x - state.cameraX > W){   // arrow pointing to a prize off screen
+      const left = d.x < state.cameraX, ax = left ? 12 : W - 12;
+      ctx.save(); ctx.font = 'bold 22px sans-serif'; ctx.textAlign = left ? 'left' : 'right';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#000'; const t = left ? '◀ ' + d.item.icon : d.item.icon + ' ▶';
+      ctx.strokeText(t, ax, GROUND_Y - 110); ctx.fillStyle = d.item.color; ctx.fillText(t, ax, GROUND_Y - 110); ctx.restore();
+    }
     const x = d.x - state.cameraX, y = d.y + Math.sin(state.time*0.15)*3;
     ctx.save(); ctx.translate(x, y); ctx.textAlign = 'center';
     ctx.shadowColor = d.item.color; ctx.shadowBlur = 25;
@@ -1490,6 +1604,89 @@ function drawSuperProjectile(p){
   ctx.restore();
 }
 
+/* SUSPENSE - battle heartbeat, furious dragon, combos, big warnings, danger glow */
+let tension = { beat:0, fury:0, combo:0, comboT:0, msg:'', color:'', msgT:0 };
+function showBigMessage(text, color){ tension.msg = text; tension.color = color; tension.msgT = 110; }
+function noteCombo(x, y){
+  tension.combo++; tension.comboT = 70;
+  if (tension.combo % 5 === 0){ spawnFloater(x, y - 78, 'COMBO x' + tension.combo + '!', '#7cf7ff', 28); spawnStars(x, y, 10); sfxPop(); }
+}
+function furyRate(){ return state.battleActive ? 1 + 0.2 * tension.fury : 1; }   // fireballs come faster
+function updateTension(dt){
+  if (tension.msgT > 0) tension.msgT -= dt;
+  if (storm.flash > 0) storm.flash -= dt;
+  storm.wait -= dt;
+  if (storm.wait <= 0){
+    storm.wait = 300 + Math.random()*240; storm.flash = 22; storm.bolt = 0.08 + Math.random()*0.84;
+    setTimeout(()=>{ beep(70,0.35,'sawtooth',0.1); setTimeout(()=>beep(48,0.5,'sawtooth',0.08), 160); }, 250);
+  }
+  if (tension.comboT > 0){ tension.comboT -= dt; if (tension.comboT <= 0) tension.combo = 0; }
+  const fury = dragonHP <= 25 ? 2 : dragonHP <= 60 ? 1 : 0;
+  if (fury > tension.fury){
+    tension.fury = fury; state.screenShake = 22;
+    showBigMessage(fury === 2 ? '🔥 LAST STAND! The dragon is raging! 🔥' : '🐉 ROAR! The dragon is FURIOUS!', '#ff7a18');
+    sfxSlam(); setTimeout(sfxFire, 180); setTimeout(sfxSlam, 360);
+  }
+  tension.beat -= dt;
+  if (tension.beat <= 0){
+    const danger = state.health <= 35;
+    tension.beat = danger ? 34 : 66 - tension.fury * 14;
+    beep(72, 0.12, 'sine', danger ? 0.22 : 0.12); setTimeout(()=>beep(60, 0.14, 'sine', danger ? 0.18 : 0.09), 150);
+  }
+}
+function drawTension(){
+  if (!state.battleActive || state.battleEnded) return;
+  const top = -viewOffsetY/viewScale, bottom = top + cv.height/(viewScale*viewDpr);
+  const danger = state.health <= 35;
+  if (danger || tension.fury){   // pulsing red edges
+    const a = (danger ? 0.5 : 0.14 * tension.fury) * (0.65 + 0.35*Math.sin(state.time * (danger ? 0.22 : 0.1)));
+    const grd = ctx.createRadialGradient(W/2, (top+bottom)/2, Math.min(W, bottom-top)*0.35, W/2, (top+bottom)/2, Math.max(W, bottom-top)*0.7);
+    grd.addColorStop(0, 'rgba(255,0,0,0)'); grd.addColorStop(1, 'rgba(255,0,0,' + a + ')');
+    ctx.fillStyle = grd; ctx.fillRect(0, top, W, bottom - top);
+  }
+  const text = tension.msgT > 0 ? tension.msg : danger ? '⚠️ DANGER! Watch your health!' : '';
+  if (!text) return;
+  let size = 30; ctx.save(); ctx.textAlign = 'center';
+  ctx.font = 'bold ' + size + "px 'Courier New', monospace";
+  const wd = ctx.measureText(text).width; if (wd > W - 24){ size = size*(W - 24)/wd; ctx.font = 'bold ' + size + "px 'Courier New', monospace"; }
+  const y = Math.max(225, top + 260);
+  ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000'; ctx.strokeText(text, W/2, y);
+  ctx.fillStyle = tension.msgT > 0 ? tension.color : '#ff5a5a'; ctx.fillText(text, W/2, y);
+  ctx.restore();
+}
+/* storm sky: dark clouds, distant lightning, rising embers */
+let storm = { wait:150, flash:0, bolt:0.5 };
+function drawStorm(){
+  if (!state.battleActive || state.battleEnded) return;
+  const top = -viewOffsetY/viewScale;
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,0,25,0.32)'; ctx.fillRect(0, top, W, GROUND_Y - top);
+  if (storm.flash > 0){
+    const k = storm.flash / 22;
+    ctx.fillStyle = 'rgba(200,190,255,' + (0.2*k) + ')'; ctx.fillRect(0, top, W, GROUND_Y - top);
+    ctx.strokeStyle = 'rgba(255,255,255,' + k + ')'; ctx.lineWidth = 3; ctx.shadowColor = '#b9a6ff'; ctx.shadowBlur = 18;
+    let x = W * storm.bolt; ctx.beginPath(); ctx.moveTo(x, top);
+    for (let i=1;i<=7;i++){ x += (i%2 ? 26 : -18); ctx.lineTo(x, top + (GROUND_Y - 130 - top) * i/7); }
+    ctx.stroke(); ctx.shadowBlur = 0;
+  }
+  for (let i=0;i<26;i++){
+    const x = (i*97 + Math.sin(state.time*0.03 + i)*30 + 2000) % W;
+    const y = GROUND_Y - ((state.time*(0.7 + (i%5)*0.22) + i*71) % (GROUND_Y - 80));
+    ctx.fillStyle = i%3 ? 'rgba(255,120,20,0.7)' : 'rgba(255,220,80,0.8)'; ctx.fillRect(x, y, 3 + i%3, 3 + i%3);
+  }
+  ctx.restore();
+}
+function spawnGreenBurst(x, y){ for(let i=0;i<14;i++){ const a=Math.random()*Math.PI*2, sp=2+Math.random()*4; state.particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,life:30,maxLife:30,color:i%2?'#22c55e':'#a3ff6b',size:5+Math.random()*4,star:false}); } }
+function shieldBlock(){ spawnFloater(hero.x + hero.w/2, hero.y - 70, '🛡️ BLOCKED!', '#7cc8ff', 22); sfxClick(); }
+const MAX_RETRIES = 2;
+let retriesLeft = MAX_RETRIES;
+function updateRetryButton(){
+  const b = document.getElementById('btn-retry');
+  b.disabled = retriesLeft <= 0; b.classList.toggle('locked', retriesLeft <= 0);
+  b.style.background = retriesLeft > 0 ? '#c0392b' : ''; b.style.boxShadow = retriesLeft > 0 ? '0 6px 0 #7b241c' : '';
+  b.textContent = retriesLeft > 0 ? '⚔️ RE-ATTEMPT LEVEL 8 (' + retriesLeft + ' left)' : '⚔️ NO RE-ATTEMPTS LEFT';
+}
+let retrySnap = null;   // what the player had when the final battle began
 function startFinalBattle(){
   state.battleActive = true; state.battleEnded = false;
   spawnBossGhosts();
@@ -1509,6 +1706,8 @@ function startFinalBattle(){
   state.savedItems.push({ id:'weapon', name:spelledWeapon.word, icon:spelledWeapon.emoji, type:'weapon', desc:'The weapon you spelled', inUse:true });
   state.shieldEquipped = false;
   updateBagUI();
+  retrySnap = { weapon: spelledWeapon, coins: state.coins, stars: state.stars, hasBag: state.hasBag,
+    items: JSON.stringify(state.savedItems.filter(it => it.type !== 'weapon')) };
   document.getElementById('battle-banner').classList.add('show');
   sfxWin(); spawnStars(hero.x + hero.w/2, hero.y - 20, 24);
   speak('Tap on dragon to fight!');
@@ -1526,14 +1725,20 @@ function updateAbangAdib(dt){
     }
     return;
   }
-  adib.targetX = hero.x - 80;
-  adib.x += (adib.targetX - adib.x) * 0.08 * dt;
-  adib.y = GROUND_Y - 175 + Math.sin(state.time * 0.16) * 8;
+  if (state.battleActive && !state.castleScene){   // swoops up and down, back and forth
+    adib.targetX = Math.max(hero.x - 70, state.cameraX + 170) + Math.sin(state.time * 0.045) * 115;
+    adib.x += (adib.targetX - adib.x) * 0.1 * dt;
+    adib.y += (GROUND_Y - 180 + Math.sin(state.time * 0.083) * 62 - adib.y) * 0.12 * dt;
+  } else {
+    adib.targetX = hero.x - 80;
+    adib.x += (adib.targetX - adib.x) * 0.08 * dt;
+    adib.y = GROUND_Y - 175 + Math.sin(state.time * 0.16) * 8;
+  }
   if (state.battleActive && !state.bossDefeated && !state.castleScene && !state.modalOpen){
     adib.beamT += dt;
     if (adib.beamT >= 18){
       adib.beamT = 0; adib.colorIdx = (adib.colorIdx + 1) % ADIB_COLORS.length;
-      damageDragon(0.75, DRAGON_X - 10, GROUND_Y - 230, true);
+      damageDragon(1, DRAGON_X - 10, GROUND_Y - 230, true);
     }
   }
 }
@@ -1565,14 +1770,18 @@ function updateBossMelee(dt){
     const overlapY = heroB > dragonTop && heroT < dragonBottom;
     if (overlapX && overlapY){
       contactCooldown = 32; sfxWrong();
-      const dmg = state.shieldEquipped ? 1 : 3;
-      loseHealth(dmg);
-      spawnFloater(hero.x + hero.w/2, hero.y - 40, '-' + dmg + '% ❤️ DRAGON HIT!', '#ff6b6b', 20);
+      if (state.shieldEquipped) shieldBlock();
+      else {
+        loseHealth(3);
+        spawnFloater(hero.x + hero.w/2, hero.y - 40, '-3% ❤️ DRAGON HIT!', '#ff6b6b', 20);
+      }
       hero.x = Math.max(20, hero.x - 38); hero.vx = -3.6;
     }
   }
 }
 
+const DRAGON_BODY_LEFT = -13;   // leftmost point of the dragon's body, measured from DRAGON_X
+function dragonOnScreen(){ return DRAGON_X + DRAGON_BODY_LEFT < state.cameraX + W - 10; }
 function dragonHitBounds(){ return { left: DRAGON_X - 130, right: DRAGON_X + 300, top: GROUND_Y - 345, bottom: GROUND_Y + 20 }; }
 
 function handleWorldTap(clientX, clientY){
@@ -1584,13 +1793,14 @@ function handleWorldTap(clientX, clientY){
   const worldY = (cssY - viewOffsetY) / viewScale;
 
   const drop = superDropAt(worldX, worldY);
-  if (drop){ collectSuperWeapon(drop); return; }
+  if (drop){ spawnFloater(drop.x, drop.y - 50, 'Walk to it!', '#ffffff', 20); return; }
   if (bossAttackCooldown > 0) return;
   const ghost = ghostAt(worldX, worldY);
 
   const b = dragonHitBounds();
-  const hitDragon = worldX >= b.left && worldX <= b.right && worldY >= b.top && worldY <= b.bottom;
-  if (!ghost && !hitDragon){ spawnFloater(worldX, worldY, 'Miss!', '#ffffff', 18); return; }
+  const hitDragon = dragonOnScreen() && worldX >= b.left && worldX <= b.right && worldY >= b.top && worldY <= b.bottom;
+  if (state.shieldEquipped){ bossAttackCooldown = 20; sfxWrong(); showToast('🛡️ Choose weapon to attack!', 1400); return; }
+  if (!ghost && !hitDragon){ spawnFloater(worldX, worldY, dragonOnScreen() ? 'Miss!' : 'Dragon not in sight! Move closer ➡', '#ffffff', 18); return; }
 
   if (!state.firstDragonTap){
     state.firstDragonTap = true;
@@ -1603,7 +1813,7 @@ function handleWorldTap(clientX, clientY){
   bossAttackCooldown = 9;
 
   const isSuper = !!(bossWeapon && SUPER_WORDS.includes(bossWeapon.word));
-  const dmg = ghost ? GHOST_TAP_DAMAGE : (isSuper ? 1 : 0.5); // dragon: 0.5% per tap, 1% with a superior weapon
+  const dmg = ghost ? GHOST_TAP_DAMAGE : (isSuper ? 0.5 : 0.25); // dragon: 0.25% per tap, 0.5% with a superior weapon
   const before = bossProjectiles.length;
 
   if (isSuper){
@@ -1630,9 +1840,9 @@ function handleWorldTap(clientX, clientY){
   } else if (bossWeapon && bossWeapon.word === 'TRIDENT'){
     sfxZap();
     bossProjectiles.push({ type:'trident', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
-  } else if (bossWeapon && (bossWeapon.word === 'FIRE' || bossWeapon.word === 'LAMP')){
+  } else if (bossWeapon && (bossWeapon.word === 'FIRE' || bossWeapon.word === 'FLAME' || bossWeapon.word === 'LAMP')){
     sfxFire();
-    bossProjectiles.push({ type:'fire', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
+    bossProjectiles.push({ green: bossWeapon.word === 'FLAME', type:'fire', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
   } else if (bossWeapon && (bossWeapon.word === 'WATER' || bossWeapon.word === 'RAIN')){
     sfxZap();
     bossProjectiles.push({ type:'water', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, done:false });
@@ -1641,9 +1851,10 @@ function handleWorldTap(clientX, clientY){
     bossProjectiles.push({ type:'lightning', x:startX, y:startY, tx:worldX, ty:worldY, t:0, dmg, strikes:1, done:false });
   }
   if (ghost) bossProjectiles.slice(before).forEach(p => p.ghost = ghost);
+  if (isSuper) useSuperCharge();
 }
 
-function projectileHit(p){ if (p.ghost) damageGhost(p.ghost, p.dmg); else damageDragon(p.dmg, p.tx, p.ty, false); }
+function projectileHit(p){ if (p.ghost) damageGhost(p.ghost, p.dmg); else { damageDragon(p.dmg, p.tx, p.ty, false); noteCombo(p.tx, p.ty); } }
 
 function updateBossProjectiles(dt){
   if (!state.battleActive || state.battleEnded) return;
@@ -1713,7 +1924,7 @@ function updateBossProjectiles(dt){
       p.x += (p.tx - p.x) * 0.15; p.y += (p.ty - p.y) * 0.15;
       if (p.t >= 10){
         projectileHit(p);
-        spawnFireBurst(p.tx, p.ty);
+        if (p.green) spawnGreenBurst(p.tx, p.ty); else spawnFireBurst(p.tx, p.ty);
         bossProjectiles.splice(i, 1);
       }
     } else if (p.type === 'water'){
@@ -1826,7 +2037,7 @@ function spawnFireball(){
   else if (shotType < 0.8) vy = -4.5 - Math.random() * 2.2;
   else vy = 2.5 + Math.random() * 1.5;
   const vx = -5.6 - Math.random() * 1.2;
-  fireballs.push({ x: dragonMouthX, y: dragonMouthY + (Math.random()*20 - 10), vx, vy, r: 14, t: 0, hit: false });
+  fireballs.push({ x: dragonMouthX, y: dragonMouthY + (Math.random()*20 - 10), vx, vy, r: 14, t: 0, hit: false, roller: state.battleActive && Math.random() < 0.4 });
   dragonBreathT = 24; sfxFire();
 }
 function updateFireballs(dt){
@@ -1834,13 +2045,13 @@ function updateFireballs(dt){
   if (state.battleEnded){ fireballs.forEach(f => { f.t += dt; }); return; }
   if (bossActiveModalOpen()){ fireballs.forEach(f => { f.t += dt; }); return; }
   if ((state.battleActive || hero.x > 240) && hero.x < DRAGON_X - 20 && !state.modalOpen && !bossTriggered){
-    fireballTimer -= dt;
+    fireballTimer -= dt * furyRate();
     if (fireballTimer <= 0){
       spawnFireball();
       fireballTimer = state.battleActive ? Math.max(28, 46 - Math.floor(state.health / 20)) : Math.max(32, 58 - Math.floor((hero.x - 240) / 90));
     }
   } else if (state.battleActive && !state.modalOpen && !state.battleEnded){
-    fireballTimer -= dt;
+    fireballTimer -= dt * furyRate();
     if (fireballTimer <= 0){
       spawnFireball();
       fireballTimer = Math.max(26, 44 - Math.floor((100 - dragonHP) / 25));
@@ -1853,7 +2064,9 @@ function updateFireballs(dt){
       state.particles.push({ x: f.x + 8, y: f.y + (Math.random()*10 - 5), vx: 1.5 + Math.random()*1.5, vy: -0.4 + Math.random()*0.8, life: 18, maxLife: 18, color: Math.random() < 0.5 ? '#ff6b00' : '#ffd700', size: 4 + Math.random()*3, star: false });
     }
     if (f.y + f.r >= GROUND_Y){
-      f.y = GROUND_Y - f.r; f.vy = -Math.abs(f.vy) * 0.45; f.vx *= 0.92;
+      f.y = GROUND_Y - f.r;
+      if (f.roller){ f.vy = -(4.5 + Math.random()*3.5); f.vx = -Math.max(6, Math.abs(f.vx)); }   // keeps bouncing to the far left
+      else { f.vy = -Math.abs(f.vy) * 0.45; f.vx *= 0.92; }
       spawnFireSparks(f.x, GROUND_Y - 4);
       if (Math.abs(f.vy) < 1.2){ fireballs.splice(i, 1); continue; }
     }
@@ -1863,10 +2076,7 @@ function updateFireballs(dt){
       const dx = f.x - cx, dy = f.y - cy;
       if (dx*dx + dy*dy < (f.r + 4) * (f.r + 4)){
         f.hit = true; spawnFireSparks(f.x, f.y); sfxWrong();
-        let dmg = 2;
-        if (state.shieldEquipped) dmg = 1;
-        else if (state.ridingBird) dmg = 2; // riding bird doesn't block fireball
-        loseHealth(dmg);
+        if (state.shieldEquipped) shieldBlock(); else loseHealth(2);
         fireballs.splice(i, 1); continue;
       }
     }
@@ -2110,9 +2320,15 @@ function renderSavedItems(){
     const btn = document.createElement('button');
     btn.className = 'saved-item-btn' + (item.inUse ? ' in-use' : '');
     let label = 'Tap to use';
-    if (item.inUse) label = item.type === 'weapon' ? 'In your hand' : 'In use - tap to put back';
+    let desc = item.desc || '';
+    if (item.type === 'boss_super'){
+      desc += '<br><b>' + item.uses + ' of ' + SUPER_USES + ' uses left</b>';
+      if (item.empty) btn.className = 'saved-item-btn in-use';
+    }
+    if (item.empty) label = 'Used up - beat a ghost';
+    else if (item.inUse) label = item.type === 'weapon' ? 'In your hand' : 'In use - tap to put back';
     else if (HAND_TYPES.includes(item.type) && !inBoss) label = 'Use in boss battle';
-    btn.innerHTML = '<div class="si-icon">' + item.icon + '</div><div class="si-name">' + item.name + '</div><div class="si-desc">' + (item.desc || '') + '</div><div class="si-action">' + label + '</div>';
+    btn.innerHTML = '<div class="si-icon">' + iconHTML(item.icon) + '</div><div class="si-name">' + item.name + '</div><div class="si-desc">' + desc + '</div><div class="si-action">' + label + '</div>';
     btn.onclick = (e)=>{ e.stopPropagation(); useSavedItem(idx); };
     grid.appendChild(btn);
   });
@@ -2128,9 +2344,10 @@ function useSavedItem(idx){
   if (!item) return;
   const inBoss = state.battleActive && !state.battleEnded;
   let msg = '';
+  if (item.empty){ showToast('Used up! Defeat a ghost to get it back.', 1600); return; }
   if (HAND_TYPES.includes(item.type)){
     if (!inBoss){ showToast('Use this in the boss battle!', 1400); return; }
-    if (!item.inUse){ holdItem(item); msg = item.icon + ' Holding ' + item.name + '!'; }
+    if (!item.inUse){ holdItem(item); msg = plainIcon(item.icon) + ' Holding ' + item.name + '!'; }
     else if (item.type !== 'weapon'){
       const w = state.savedItems.find(it => it.type === 'weapon');
       holdItem(w); msg = w.icon + ' ' + w.name + ' is back in your hand!';
@@ -2233,6 +2450,7 @@ function render(){
 
   const theme=level?level.theme:'grass';
   drawSky(theme); drawClouds(); drawMountains(theme); drawGround(theme);
+  if (level && level.isBossLevel) drawStorm();
 
   if (level && level.isBossLevel){
     if (!state.bossDefeated || state.dragonVanishT > 0){
@@ -2263,6 +2481,7 @@ function render(){
   if (level && level.isBossLevel && state.battleActive) drawPlayerHealthBar();
   drawHeroName();
   drawParticles(); drawFloaters();
+  if (level && level.isBossLevel) drawTension();
 
   if (state.gateActive){
     const gx = GATE_X - state.cameraX;
@@ -2307,7 +2526,7 @@ function drawReward(){
   ctx.save();
   ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 24;
   ctx.font = '64px sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(rewardObj.item.icon, x, y);
+  if (iconImages[rewardObj.item.icon]) ctx.drawImage(iconImages[rewardObj.item.icon], x-34, y-52, 68, 68); else ctx.fillText(rewardObj.item.icon, x, y);
   ctx.restore();
   ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
   ctx.fillStyle = '#000'; ctx.fillText(rewardObj.item.name, x+1, y-48);
@@ -2692,12 +2911,12 @@ function drawBossProjectiles(){
       const curX = sx + (tx - sx) * u;
       const curY = p.y + (ty - p.y) * u - Math.sin(u * Math.PI) * 80;
       ctx.save(); ctx.translate(curX, curY);
-      ctx.shadowColor = '#ff6b00'; ctx.shadowBlur = 25;
-      ctx.fillStyle = '#ff4500';
+      ctx.shadowColor = (p.green ? '#22c55e' : '#ff6b00'); ctx.shadowBlur = 25;
+      ctx.fillStyle = (p.green ? '#16a34a' : '#ff4500');
       ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#ff9d00';
+      ctx.fillStyle = (p.green ? '#bbf7d0' : '#ff9d00');
       ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#fff36b';
+      ctx.fillStyle = (p.green ? '#eaffc2' : '#fff36b');
       ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI*2); ctx.fill();
       // Fire stream trail
       for (let t = 1; t <= 4; t++){
@@ -2966,8 +3185,9 @@ function drawHero(){
       ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(30, -10); ctx.moveTo(30, 0); ctx.lineTo(30, 10); ctx.moveTo(30, 0); ctx.lineTo(44, 0); ctx.stroke();
       ctx.fillStyle = '#dff6ff';
       [[30,-10],[30,10],[44,0]].forEach(([px2,py2])=>{ ctx.beginPath(); ctx.arc(px2, py2, 4, 0, Math.PI*2); ctx.fill(); });
-    } else if (['FIRE','LAMP','WATER','RAIN'].includes(bossWeapon.word)){
-      ctx.rotate(0.35); ctx.font = '28px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(bossWeapon.emoji, 8, 6);
+    } else if (['FIRE','FLAME','LAMP','WATER','RAIN'].includes(bossWeapon.word)){
+      ctx.rotate(0.35); ctx.font = '28px sans-serif'; ctx.textAlign = 'center';
+      if (iconImages[bossWeapon.emoji]) ctx.drawImage(iconImages[bossWeapon.emoji], -8, -22, 34, 34); else ctx.fillText(bossWeapon.emoji, 8, 6);
     }
     ctx.restore();
   }
@@ -3175,7 +3395,24 @@ document.getElementById('btn-start').onclick=()=>{
   setTimeout(resizeCanvas, 200);
   sfxClick();
 };
+document.getElementById('btn-retry').onclick=()=>{
+  if (retriesLeft <= 0) return;
+  retriesLeft--;
+  document.getElementById('win-screen').classList.add('hidden');
+  document.getElementById('btn-retry').classList.add('hidden');
+  const snap = retrySnap;
+  state.health = 100; state.modalOpen = false;
+  state.keys.left = state.keys.right = state.keys.jump = false;
+  if (snap){ state.coins = snap.coins; state.stars = snap.stars; state.hasBag = snap.hasBag; state.savedItems = JSON.parse(snap.items); }
+  loadLevel(7); state.running = true;
+  if (snap){   // straight back into the fight with the same weapon
+    bossTriggered = true; solved = true; hero.x = 1000; state.cameraX = Math.max(0, hero.x - W*0.4);
+    bossWeapon = snap.weapon; startFinalBattle();
+  }
+  updateHealthUI(); updateHUD(); sfxClick();
+};
 document.getElementById('btn-again').onclick=()=>{
+  retrySnap = null; retriesLeft = MAX_RETRIES; document.getElementById('btn-retry').classList.add('hidden');
   document.getElementById('win-screen').classList.add('hidden');
   state.health=100; state.stars=0; state.coins=20;
   state.savedItems = []; state.hasBag = false; state.prevToolSets = []; state.usedHours = []; state.usedThemeWords = [];
